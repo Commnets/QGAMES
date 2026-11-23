@@ -3,11 +3,11 @@
         "height": 4300,
         "width": 2
     },
-    "activeFile": "maps/example-right.tmx",
+    "activeFile": "maps/example-left.tmx",
     "expandedProjectPaths": [
+        ".",
         "assets",
-        "maps",
-        "."
+        "maps"
     ],
     "exportAsImage.drawTileGrid": true,
     "exportAsImage.includeBackgroundColor": true,
@@ -1385,16 +1385,16 @@
             "scale": 0.33,
             "selectedLayer": 4,
             "viewCenter": {
-                "x": 613.6363636363636,
-                "y": 262.1212121212121
+                "x": 612.121212121212,
+                "y": 260.6060606060606
             }
         },
         "maps/example-right.tmx": {
             "scale": 0.33,
             "selectedLayer": 4,
             "viewCenter": {
-                "x": 2145.4545454545455,
-                "y": 621.2121212121212
+                "x": 3266.666666666667,
+                "y": 821.2121212121212
             }
         },
         "maps/example.tmx": {
@@ -1433,10 +1433,10 @@
     "project": "doomcastle.tiled-project",
     "property.type": "string",
     "recentFiles": [
-        "maps/example-left.tmx",
         "assets/chairsandtables.tsx",
         "assets/barrelsandcrates.tsx",
         "maps/example-right.tmx",
+        "maps/example-left.tmx",
         "C:/Workspaces/QGAMES/games/PacManII/maps/misspacman4map_blue.tmx",
         "C:/Workspaces/QGAMES/games/PacManII/maps/misspacman4map_green.tmx",
         "C:/Workspaces/QGAMES/games/PacManII/maps/misspacman4map_red.tmx",
