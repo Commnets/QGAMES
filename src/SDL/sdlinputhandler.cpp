@@ -1,8 +1,9 @@
 #include <SDL/sdlinputhandler.hpp>
 #include <SDL/sdldefinitions.hpp>
+#include <Common/game.hpp>
 #include <iostream>
 #include <map>
-#if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
+#if QGAMES_SDL_VERSION == 2 && defined (_WIN32)
 #include <Windows.h> // To get the position of the mouse in the screen...
 #endif
 
@@ -33,14 +34,198 @@ QGAMES::Events SDLInputHandler::readEvents ()
 // ---
 void SDLInputHandler::clearPendingEvents ()
 {
+#if QGAMES_SDL_VERSION == 2
 	SDL_FlushEvents (SDL_FIRSTEVENT, SDL_LASTEVENT);
+#else
+	SDL_FlushEvents (SDL_EVENT_FIRST, SDL_EVENT_LAST);
+#endif
 }
+
+// ---
+void SDLInputHandler::treatSDLEvent (const SDL_Event& evnt)
+{
+	switch (evnt.type)
+	{
+#if QGAMES_SDL_VERSION == 2
+		case SDL_QUIT:
+#else
+		case SDL_EVENT_QUIT:
+#endif
+			game () -> exitGame ();
+			break;
+
+#if QGAMES_SDL_VERSION == 2
+		case SDL_JOYAXISMOTION:
+#else
+		case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+#endif
+		{
+			const int joystick = joystickIndex (evnt.jaxis.which);
+			if (joystick == -1)
+				break;
+
+			QGAMES::JoystickMovementEventData* dt =
+				new QGAMES::JoystickMovementEventData;
+			dt -> _numberJoystick = joystick;
+			dt -> _numberAxis = evnt.jaxis.axis;
+			dt -> _deadLine = evnt.jaxis.value;
+			onJoystickAxisMoveEvent (dt);
+			delete (dt);
+
+			break;
+		}
+
+#if QGAMES_SDL_VERSION == 2
+		case SDL_JOYBUTTONDOWN:
+		case SDL_JOYBUTTONUP:
+#else
+		case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+		case SDL_EVENT_JOYSTICK_BUTTON_UP:
+#endif
+		{
+			const int joystick = joystickIndex (evnt.jbutton.which);
+			if (joystick == -1)
+				break;
+
+			QGAMES::JoystickButtonEventData* dt =
+				new QGAMES::JoystickButtonEventData;
+			dt -> _numberJoystick = joystick;
+			dt -> _numberButton = evnt.jbutton.button;
+#if QGAMES_SDL_VERSION == 2
+			dt -> _on = (evnt.type == SDL_JOYBUTTONDOWN);
+#else
+			dt -> _on = (evnt.type == SDL_EVENT_JOYSTICK_BUTTON_DOWN);
+#endif
+			onJoystickButtonEvent (dt);
+			delete (dt);
+
+			break;
+		}
+
+#if QGAMES_SDL_VERSION == 2
+		case SDL_KEYDOWN:
+		case SDL_KEYUP:
+#else
+		case SDL_EVENT_KEY_DOWN:
+		case SDL_EVENT_KEY_UP:
+#endif
+		{
+			QGAMES::KeyBoardEventData* dt = new QGAMES::KeyBoardEventData;
+#if QGAMES_SDL_VERSION == 2
+			const bool keyDown = (evnt.type == SDL_KEYDOWN);
+			dt -> _key = evnt.key.keysym.scancode;
+			dt -> _unicode = evnt.key.keysym.sym;
+			dt -> _on = keyDown && evnt.key.state == SDL_PRESSED;
+#else
+			const bool keyDown = (evnt.type == SDL_EVENT_KEY_DOWN);
+			dt -> _key = evnt.key.scancode;
+			dt -> _unicode = evnt.key.key;
+			dt -> _on = keyDown && evnt.key.down;
+#endif
+			dt -> _repeat = keyDown && evnt.key.repeat;
+			dt -> _internalCode = translateKeyCode (dt -> _key);
+			onKeyboardEvent (dt);
+			delete (dt);
+
+			break;
+		}
+
+#if QGAMES_SDL_VERSION == 2
+		case SDL_MOUSEMOTION:
+#else
+		case SDL_EVENT_MOUSE_MOTION:
+#endif
+		{
+			QGAMES::MouseMovementEventData* dt = new QGAMES::MouseMovementEventData;
+			translateMouseMovementEvent (evnt.motion, *dt);
+			onMouseMovementEvent (dt);
+			delete (dt);
+
+			break;
+		}
+
+#if QGAMES_SDL_VERSION == 2
+		case SDL_MOUSEBUTTONDOWN:
+		case SDL_MOUSEBUTTONUP:
+#else
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+#endif
+		{
+			QGAMES::MouseButtonEventData* dt = new QGAMES::MouseButtonEventData;
+			dt -> _button = evnt.button.button;
+#if QGAMES_SDL_VERSION == 2
+			dt -> _on = (evnt.type == SDL_MOUSEBUTTONDOWN);
+#else
+			dt -> _on = (evnt.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+#endif
+			dt -> _internalCode = translateMouseButtonCode (dt -> _button);
+			onMouseButtonEvent (dt);
+			delete (dt);
+
+			break;
+		}
+
+		default:
+			break;
+	}
+}
+
+// ---
+void SDLInputHandler::translateMouseMovementEvent (const SDL_MouseMotionEvent& event,
+	QGAMES::MouseMovementEventData& data) const
+{
+	float x = static_cast <float> (event.x);
+	float y = static_cast <float> (event.y);
+	SDL_Window* window = event.windowID != 0 ? SDL_GetWindowFromID (event.windowID) : nullptr;
+	mapMouseCoordinates (window, x, y);
+	data._x = static_cast <int> (x);
+	data._y = static_cast <int> (y);
+}
+
+// ---
+void SDLInputHandler::mapMouseCoordinates (SDL_Window* window, float& x, float& y) const
+{
+#if QGAMES_SDL_VERSION == 3
+	windowToRenderCoordinates (window, x, y);
+#endif
+}
+
+#if QGAMES_SDL_VERSION == 3
+// ---
+void SDLInputHandler::windowToRenderCoordinates (SDL_Window* window, float& x, float& y) const
+{
+	if (window == nullptr)
+		return;
+
+	SDL_Renderer* renderer = SDL_GetRenderer (window);
+	if (renderer == nullptr || SDL_GetRenderTarget (renderer) != nullptr)
+		return;
+
+	float renderX, renderY;
+	if (SDL_RenderCoordinatesFromWindow (renderer, x, y, &renderX, &renderY))
+	{
+		x = renderX;
+		y = renderY;
+	}
+}
+#endif
 
 // ---
 QGAMES::MouseMovementEventData SDLInputHandler::whereIsMouse ()
 {
 	QGAMES::MouseMovementEventData result;
-	SDL_GetMouseState (&result._x, &result._y);
+#if QGAMES_SDL_VERSION == 2
+	int windowX = 0, windowY = 0;
+	SDL_GetMouseState (&windowX, &windowY);
+	float x = static_cast <float> (windowX), y = static_cast <float> (windowY);
+#else
+	float x = 0.0f, y = 0.0f;
+	SDL_GetMouseState (&x, &y);
+#endif
+	mapMouseCoordinates (SDL_GetMouseFocus (), x, y);
+	result._x = static_cast <int> (x);
+	result._y = static_cast <int> (y);
 	return (result);
 }
 
@@ -49,25 +234,43 @@ QGAMES::MouseStateData SDLInputHandler::mouseState ()
 {
 	QGAMES::MouseStateData result;
 
-	SDL_GetMouseState (&result._X._rel, &result._Y._rel);
-#if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
-	POINT mP; GetCursorPos (&mP);
+#if QGAMES_SDL_VERSION == 2
+	const Uint32 buttons = SDL_GetMouseState (&result._X._rel, &result._Y._rel);
+#if defined (_WIN32)
+	POINT mP = {};
+	GetCursorPos (&mP);
 	result._X._abs = mP.x;
 	result._Y._abs = mP.y;
 #else
-	// There is no funtion available to know the absolute position of the mouse 
-	// cursor until SDL version 2.0.4
-	result._X._abs = result._X._rel; 
+	result._X._abs = result._X._rel;
 	result._Y._abs = result._Y._rel;
 #endif
+	float x = static_cast <float> (result._X._rel), y = static_cast <float> (result._Y._rel);
+#else
+	float x = 0.0f, y = 0.0f;
+	const Uint32 buttons = SDL_GetMouseState (&x, &y);
+
+	float desktopX = 0.0f, desktopY = 0.0f;
+	SDL_GetGlobalMouseState (&desktopX, &desktopY);
+	result._X._abs = static_cast <int> (desktopX);
+	result._Y._abs = static_cast <int> (desktopY);
+#endif
+	mapMouseCoordinates (SDL_GetMouseFocus (), x, y);
+	result._X._rel = static_cast <int> (x);
+	result._Y._rel = static_cast <int> (y);
+
 	// No data for Z axis for a typical mouse...
 	result._Z._abs = result._Z._rel = 0;
 
-	// Get the state of each mouse button...
-	result._numberButtons = 5; // left, center, right, mouse wheel up, mouse wheel down!
+	const Uint32 masks [] =
+	{
+		SDL_BUTTON_LMASK, SDL_BUTTON_MMASK, SDL_BUTTON_RMASK,
+		SDL_BUTTON_X1MASK, SDL_BUTTON_X2MASK
+	};
+	result._numberButtons = sizeof (masks) / sizeof (masks [0]);
 	result._buttons.resize (result._numberButtons);
 	for (int i = 0; i < result._numberButtons; i++)
-		result._buttons [i] = (SDL_GetMouseState (NULL, NULL) & SDL_BUTTON (i)) != 0;
+		result._buttons [i] = (buttons & masks [i]) != 0;
 
 	return (result);
 }
@@ -79,17 +282,62 @@ QGAMES::JoystickStateData SDLInputHandler::joystickState (unsigned int nJ)
 	if (nJ >= (unsigned int) _joysticks.size ())
 		return (result); // No state...the joystick doesn't exist at all!
 
-	result._Axis.resize (SDL_JoystickNumAxes (_joysticks [nJ]));
-	for (int i = 0; i < (int) result._Axis.size (); i++)
-		result._Axis [i]._abs = result._Axis [i]._rel = SDL_JoystickGetAxis (_joysticks [nJ], i);
+	SDL_Joystick* joystick = _joysticks [nJ];
+#if QGAMES_SDL_VERSION == 2
+	if (!SDL_JoystickGetAttached (joystick))
+		return (result);
 
-	// There is no possibility to get the rel position until version 2.0.4...
-	result._numberButtons = SDL_JoystickNumButtons (_joysticks [nJ]);
-	result._buttons.resize (result._numberButtons);
-	for (int i = 0; i < (int) result._numberButtons; i++)
-		result._buttons [i] = SDL_JoystickGetButton (_joysticks [nJ], i) != 0;
+	const int axes = SDL_JoystickNumAxes (joystick);
+	const int buttons = SDL_JoystickNumButtons (joystick);
+#else
+	if (!SDL_JoystickConnected (joystick))
+		return (result);
+
+	const int axes = SDL_GetNumJoystickAxes (joystick);
+	const int buttons = SDL_GetNumJoystickButtons (joystick);
+#endif
+	if (axes < 0 || buttons < 0)
+		return (result);
+
+	result._Axis.resize (axes);
+	result._numberButtons = buttons;
+	result._buttons.resize (buttons);
+#if QGAMES_SDL_VERSION == 2
+	for (int i = 0; i < axes; i++)
+		result._Axis [i]._abs = result._Axis [i]._rel = SDL_JoystickGetAxis (joystick, i);
+	for (int i = 0; i < buttons; i++)
+		result._buttons [i] = SDL_JoystickGetButton (joystick, i) != 0;
+#else
+	for (int i = 0; i < axes; i++)
+		result._Axis [i]._abs = result._Axis [i]._rel = SDL_GetJoystickAxis (joystick, i);
+	for (int i = 0; i < buttons; i++)
+		result._buttons [i] = SDL_GetJoystickButton (joystick, i);
+#endif
 
 	return (result);
+}
+
+// ---
+int SDLInputHandler::joystickIndex (SDL_JoystickID id) const
+{
+#if QGAMES_SDL_VERSION == 2
+	if (id < 0)
+#else
+	if (id == 0)
+#endif
+		return (-1);
+
+	for (int i = 0; i < (int) _joysticks.size (); i++)
+	{
+#if QGAMES_SDL_VERSION == 2
+		if (SDL_JoystickInstanceID (_joysticks [i]) == id)
+#else
+		if (SDL_GetJoystickID (_joysticks [i]) == id)
+#endif
+			return (i);
+	}
+
+	return (-1);
 }
 
 // ---
@@ -111,7 +359,7 @@ QGAMES::MouseButtonCode SDLInputHandler::translateMouseButtonCode (int bC)
 // ---
 void SDLInputHandler::treatKeyboardStatus ()
 {
-	const unsigned __int8* k = SDL_GetKeyboardState (NULL);
+	const auto* k = SDL_GetKeyboardState (nullptr);
 
 	// 0x92 positions maximum...initially all are false
 	// There are not 0x93 positions in the list, because there are not 0x93 SDL equivalents either!
@@ -212,7 +460,9 @@ void SDLInputHandler::treatKeyboardStatus ()
 	keyStatus [QGAMES::KeyCode::QGAMES_NUMPADENTER] 	=	(k [SDL_SCANCODE_KP_ENTER] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_RCONTROL] 		=	(k [SDL_SCANCODE_RCTRL] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_MUTE]        	=	(k [SDL_SCANCODE_MUTE] != 0);
+#if QGAMES_SDL_VERSION == 2
 	keyStatus [QGAMES::KeyCode::QGAMES_CALCULATOR]  	=	(k [SDL_SCANCODE_CALCULATOR] != 0);
+#endif
 	keyStatus [QGAMES::KeyCode::QGAMES_PLAYPAUSE]   	=	(k [SDL_SCANCODE_PAUSE] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_MEDIASTOP]   	=	(k [SDL_SCANCODE_STOP] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_VOLUMEDOWN]  	=	(k [SDL_SCANCODE_VOLUMEDOWN] != 0);
@@ -244,9 +494,13 @@ void SDLInputHandler::treatKeyboardStatus ()
 	keyStatus [QGAMES::KeyCode::QGAMES_WEBSTOP]     	=	(k [SDL_SCANCODE_AC_STOP] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_WEBFORWARD]  	=	(k [SDL_SCANCODE_AC_FORWARD] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_WEBBACK]     	=	(k [SDL_SCANCODE_AC_BACK] != 0);
+#if QGAMES_SDL_VERSION == 2
 	keyStatus [QGAMES::KeyCode::QGAMES_MYCOMPUTER]  	=	(k [SDL_SCANCODE_COMPUTER] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_MAIL] 			=	(k [SDL_SCANCODE_MAIL] != 0);
 	keyStatus [QGAMES::KeyCode::QGAMES_MEDIASELECT] 	=	(k [SDL_SCANCODE_MEDIASELECT] != 0);
+#else
+	keyStatus [QGAMES::KeyCode::QGAMES_MEDIASELECT] 	=	(k [SDL_SCANCODE_MEDIA_SELECT] != 0);
+#endif
 	
 	onKeyboardStatus (keyStatus);
 }
@@ -263,31 +517,68 @@ void SDLInputHandler::treatJoystickStatus ()
 //---
 void SDLInputHandler::initializeJoysticks ()
 {
-	int e = SDL_InitSubSystem (SDL_INIT_JOYSTICK);
+	if (_joystickSubsystemInitialized)
+		return;
+
+#if QGAMES_SDL_VERSION == 2
+	_joystickSubsystemInitialized = (SDL_InitSubSystem (SDL_INIT_JOYSTICK) == 0);
+#else
+	_joystickSubsystemInitialized = SDL_InitSubSystem (SDL_INIT_JOYSTICK);
+#endif
+	if (!_joystickSubsystemInitialized)
+	{
 #ifndef NDEBUG
-	if (e != 0)
 		std::cout << SDL_GetError () << std::endl;
 #endif
 
-	if (SDL_NumJoysticks () > 0)
+		return;
+	}
+
+#if QGAMES_SDL_VERSION == 2
+	const int count = SDL_NumJoysticks ();
+	for (int i = 0; i < count; i++)
 	{
-		for (int i = 0; i < SDL_NumJoysticks (); i++)
-		{
-			SDL_Joystick* joy = SDL_JoystickOpen (i);
-			if (joy)
-				_joysticks.push_back (joy);
-		}
+		SDL_Joystick* joystick = SDL_JoystickOpen (i);
+		if (joystick != nullptr)
+			_joysticks.push_back (joystick);
 	}
 
 	SDL_JoystickEventState (SDL_ENABLE);
+#else
+	int count = 0;
+	SDL_JoystickID* ids = SDL_GetJoysticks (&count);
+	if (ids != nullptr)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			SDL_Joystick* joystick = SDL_OpenJoystick (ids [i]);
+			if (joystick != nullptr)
+				_joysticks.push_back (joystick);
+		}
+
+		SDL_free (ids);
+	}
+
+	SDL_SetJoystickEventsEnabled (true);
+#endif
 }
 
 //---
 void SDLInputHandler::finalizeJoysticks ()
 {
-	for (SDLJoysticks::iterator i = _joysticks.begin ();
-			i != _joysticks.end (); i++)
-		SDL_JoystickClose ((*i));
+	for (SDL_Joystick* joystick : _joysticks)
+#if QGAMES_SDL_VERSION == 2
+		SDL_JoystickClose (joystick);
+#else
+		SDL_CloseJoystick (joystick);
+#endif
+	_joysticks.clear ();
+
+	if (_joystickSubsystemInitialized)
+	{
+		SDL_QuitSubSystem (SDL_INIT_JOYSTICK);
+		_joystickSubsystemInitialized = false;
+	}
 }
 
 // ---
@@ -390,7 +681,9 @@ std::map <int, QGAMES::KeyCode> SDLInputHandler::initKeyCodes ()
 	result [SDL_SCANCODE_KP_ENTER] 			=	QGAMES::KeyCode::QGAMES_NUMPADENTER; 
 	result [SDL_SCANCODE_RCTRL] 			=	QGAMES::KeyCode::QGAMES_RCONTROL;    
 	result [SDL_SCANCODE_MUTE] 				=	QGAMES::KeyCode::QGAMES_MUTE;        
-	result [SDL_SCANCODE_CALCULATOR] 		=	QGAMES::KeyCode::QGAMES_CALCULATOR;  
+#if QGAMES_SDL_VERSION == 2
+	result [SDL_SCANCODE_CALCULATOR] 		=	QGAMES::KeyCode::QGAMES_CALCULATOR;
+#endif
 	result [SDL_SCANCODE_PAUSE] 			=	QGAMES::KeyCode::QGAMES_PLAYPAUSE;   
 	result [SDL_SCANCODE_STOP] 				=	QGAMES::KeyCode::QGAMES_MEDIASTOP;   
 	result [SDL_SCANCODE_VOLUMEDOWN] 		=	QGAMES::KeyCode::QGAMES_VOLUMEDOWN;  
@@ -422,9 +715,13 @@ std::map <int, QGAMES::KeyCode> SDLInputHandler::initKeyCodes ()
 	result [SDL_SCANCODE_AC_STOP] 			=	QGAMES::KeyCode::QGAMES_WEBSTOP;     
 	result [SDL_SCANCODE_AC_FORWARD] 		=	QGAMES::KeyCode::QGAMES_WEBFORWARD;  
 	result [SDL_SCANCODE_AC_BACK] 			=	QGAMES::KeyCode::QGAMES_WEBBACK;     
-	result [SDL_SCANCODE_COMPUTER] 			=	QGAMES::KeyCode::QGAMES_MYCOMPUTER;  
-	result [SDL_SCANCODE_MAIL]				=	QGAMES::KeyCode::QGAMES_MAIL;        
+#if QGAMES_SDL_VERSION == 2
+	result [SDL_SCANCODE_COMPUTER] 			=	QGAMES::KeyCode::QGAMES_MYCOMPUTER;
+	result [SDL_SCANCODE_MAIL]				=	QGAMES::KeyCode::QGAMES_MAIL;
 	result [SDL_SCANCODE_MEDIASELECT]		=	QGAMES::KeyCode::QGAMES_MEDIASELECT;
+#else
+	result [SDL_SCANCODE_MEDIA_SELECT]		=	QGAMES::KeyCode::QGAMES_MEDIASELECT;
+#endif
 	return (result);
 }
 

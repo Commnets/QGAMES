@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <QGamesSDLVersion Condition="'$(QGamesSDLVersion)' == ''">2</QGamesSDLVersion>
+  </PropertyGroup>
+  <PropertyGroup Label="QGamesRuntimeDeployment">
+    <!-- Runtime DLLs are deployed manually. -->
+    <VcpkgApplocalDeps>false</VcpkgApplocalDeps>
+  </PropertyGroup>
+</Project>

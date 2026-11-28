@@ -82,120 +82,51 @@ OGREInputHandler::~OGREInputHandler ()
 // ---
 void OGREInputHandler::treatEvent (SDL_Event& evnt)
 {
-	switch (evnt.type)
+#if QGAMES_SDL_VERSION == 2
+	const bool resized = evnt.type == SDL_WINDOWEVENT && evnt.window.event == SDL_WINDOWEVENT_SIZE_CHANGED;
+	const bool closeRequested = evnt.type == SDL_WINDOWEVENT && evnt.window.event == SDL_WINDOWEVENT_CLOSE;
+#else
+	const bool resized = evnt.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED;
+	const bool closeRequested = evnt.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+#endif
+
+	if (resized || closeRequested)
 	{
-		case SDL_QUIT:
-			game () -> exitGame ();
-			break;
-
-		case SDL_JOYAXISMOTION:
-			{
-				QGAMES::JoystickMovementEventData* dt = 
-					new QGAMES::JoystickMovementEventData;
-				dt -> _numberJoystick = evnt.jaxis.which;
-				dt -> _numberAxis = evnt.jaxis.axis;
-				dt -> _deadLine = evnt.jaxis.value;
-				onJoystickAxisMoveEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_JOYBUTTONDOWN:
-			{
-				QGAMES::JoystickButtonEventData* dt =
-					new QGAMES::JoystickButtonEventData;
-				dt -> _numberJoystick = evnt.jaxis.which;
-				dt -> _numberButton = evnt.jbutton.button;
-				dt -> _on = true;
-				onJoystickButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-			
-		case SDL_JOYBUTTONUP:
-			{
-				QGAMES::JoystickButtonEventData* dt =
-					new QGAMES::JoystickButtonEventData;
-				dt -> _numberJoystick = evnt.jaxis.which;
-				dt -> _numberButton = evnt.jbutton.button;
-				dt -> _on = false;
-				onJoystickButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_KEYDOWN:
-			{
-				QGAMES::KeyBoardEventData* dt = 
-					new QGAMES::KeyBoardEventData;
-				dt -> _key = evnt.key.keysym.scancode;
-				dt -> _on = (evnt.key.state == SDL_PRESSED) ? true : false;
-				dt -> _repeat = (evnt.key.repeat) ? true : false;
-				dt -> _unicode = evnt.key.keysym.sym;
-				dt -> _internalCode = game () -> inputHandler () -> translateKeyCode (dt -> _key); 
-				onKeyboardEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_KEYUP:
-			{
-				QGAMES::KeyBoardEventData* dt = 
-					new QGAMES::KeyBoardEventData;
-				dt -> _key = evnt.key.keysym.scancode;
-				dt -> _repeat = false;
-				dt -> _on = false;
-				dt -> _unicode = evnt.key.keysym.sym;
-				dt -> _internalCode = game () -> inputHandler () -> translateKeyCode (dt -> _key); 
-				onKeyboardEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_MOUSEMOTION:
-			{
-				QGAMES::MouseMovementEventData* dt = 
-					new QGAMES::MouseMovementEventData;
-				dt -> _x = evnt.motion.x;
-				dt -> _y = evnt.motion.y;
-				onMouseMovementEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_MOUSEBUTTONDOWN:
-			{
-				QGAMES::MouseButtonEventData* dt = 
-					new QGAMES::MouseButtonEventData;
-				dt -> _button = evnt.button.button;
-				dt -> _on = true;
-				dt -> _internalCode = game () -> inputHandler () -> translateMouseButtonCode (dt -> _button);
-				onMouseButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_MOUSEBUTTONUP:
-			{
-				QGAMES::MouseButtonEventData* dt = 
-					new QGAMES::MouseButtonEventData;
-				dt -> _button = evnt.button.button;
-				dt -> _on = false;
-				dt -> _internalCode = game () -> inputHandler () -> translateMouseButtonCode (dt -> _button);
-				onMouseButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		default:
-			break;
+		OGREScreen* screen = dynamic_cast <OGREScreen*> (game () -> mainScreen ());
+		if (screen != nullptr && screen -> isInitialized () && screen -> SDLWindow () != nullptr &&
+			evnt.window.windowID == SDL_GetWindowID (screen -> SDLWindow ()))
+		{
+			if (closeRequested)
+				game () -> exitGame ();
+			else
+				screen -> window () -> windowMovedOrResized ();
+		}
+		return;
 	}
+
+	treatSDLEvent (evnt);
+}
+
+// ---
+void OGREInputHandler::mapMouseCoordinates (SDL_Window* window, float& x, float& y) const
+{
+	if (window == nullptr)
+		return;
+
+	const OGREScreen* screen = dynamic_cast <const OGREScreen*> (_game -> mainScreen ());
+	if (screen == nullptr || window != screen -> SDLWindow ())
+		return;
+
+	int width = 0, height = 0;
+#if QGAMES_SDL_VERSION == 2
+	SDL_GetWindowSize (window, &width, &height);
+#else
+	if (!SDL_GetWindowSize (window, &width, &height))
+		return;
+#endif
+	if (width <= 0 || height <= 0)
+		return;
+
+	x *= static_cast <float> (screen -> visualWidth ()) / width;
+	y *= static_cast <float> (screen -> visualHeight ()) / height;
 }

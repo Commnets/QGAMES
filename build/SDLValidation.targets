@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <Target Name="QGamesValidateSDL" BeforeTargets="PrepareForBuild"
+          Condition="'$(DesignTimeBuild)' != 'true' And ('$(QGamesSDLHeaders)' != '' Or '$(QGamesSDLLink)' != '')">
+    <Error Condition="'$(QGamesSDLVersion)' != '2' And '$(QGamesSDLVersion)' != '3'"
+           Text="$(MSBuildProjectName) ($(Configuration)|$(Platform)): invalid QGamesSDLVersion '$(QGamesSDLVersion)'. Expected 2 or 3." />
+
+    <PropertyGroup>
+      <_QGamesSDLCoreHeader Condition="'$(QGamesSDLVersion)' == '3'">SDL3\SDL.h</_QGamesSDLCoreHeader>
+      <_QGamesSDLCoreHeader Condition="'$(QGamesSDLVersion)' == '2'">SDL.h</_QGamesSDLCoreHeader>
+      <_QGamesSDLImageHeader Condition="'$(QGamesSDLVersion)' == '3'">SDL3_image\SDL_image.h</_QGamesSDLImageHeader>
+      <_QGamesSDLImageHeader Condition="'$(QGamesSDLVersion)' == '2'">SDL_image.h</_QGamesSDLImageHeader>
+      <_QGamesSDLMixerHeader Condition="'$(QGamesSDLVersion)' == '3'">SDL3_mixer\SDL_mixer.h</_QGamesSDLMixerHeader>
+      <_QGamesSDLMixerHeader Condition="'$(QGamesSDLVersion)' == '2'">SDL_mixer.h</_QGamesSDLMixerHeader>
+      <_QGamesSDLTtfHeader Condition="'$(QGamesSDLVersion)' == '3'">SDL3_ttf\SDL_ttf.h</_QGamesSDLTtfHeader>
+      <_QGamesSDLTtfHeader Condition="'$(QGamesSDLVersion)' == '2'">SDL_ttf.h</_QGamesSDLTtfHeader>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_QGamesSDLRequiredFile Include="Core header" Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Core;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)_HOME</Variable>
+        <Root>$(QGamesSDLCoreRoot)</Root>
+        <Path>$(QGamesSDLCoreIncludeDir)\$(_QGamesSDLCoreHeader)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Image header" Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Image;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)IMAGE_HOME</Variable>
+        <Root>$(QGamesSDLImageRoot)</Root>
+        <Path>$(QGamesSDLImageIncludeDir)\$(_QGamesSDLImageHeader)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Mixer header" Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Mixer;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)MIXER_HOME</Variable>
+        <Root>$(QGamesSDLMixerRoot)</Root>
+        <Path>$(QGamesSDLMixerIncludeDir)\$(_QGamesSDLMixerHeader)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Ttf header" Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Ttf;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)TTF_HOME</Variable>
+        <Root>$(QGamesSDLTtfRoot)</Root>
+        <Path>$(QGamesSDLTtfIncludeDir)\$(_QGamesSDLTtfHeader)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Gfx header" Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Gfx;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)GFX_HOME</Variable>
+        <Root>$(QGamesSDLGfxRoot)</Root>
+        <Path>$(QGamesSDLGfxIncludeDir)\$(QGamesSDLLibraryStem)_gfxPrimitives.h</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Core library" Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Core;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)_HOME</Variable>
+        <Root>$(QGamesSDLCoreRoot)</Root>
+        <Path>$(QGamesSDLCoreLibraryDir)\$(QGamesSDLCoreLibrary)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Image library" Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Image;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)IMAGE_HOME</Variable>
+        <Root>$(QGamesSDLImageRoot)</Root>
+        <Path>$(QGamesSDLImageLibraryDir)\$(QGamesSDLImageLibrary)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Mixer library" Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Mixer;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)MIXER_HOME</Variable>
+        <Root>$(QGamesSDLMixerRoot)</Root>
+        <Path>$(QGamesSDLMixerLibraryDir)\$(QGamesSDLMixerLibrary)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Ttf library" Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Ttf;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)TTF_HOME</Variable>
+        <Root>$(QGamesSDLTtfRoot)</Root>
+        <Path>$(QGamesSDLTtfLibraryDir)\$(QGamesSDLTtfLibrary)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Gfx library" Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Gfx;'))">
+        <Variable>$(QGamesSDLEnvironmentPrefix)GFX_HOME</Variable>
+        <Root>$(QGamesSDLGfxRoot)</Root>
+        <Path>$(QGamesSDLGfxLibraryDir)\$(QGamesSDLGfxLibrary)</Path>
+      </_QGamesSDLRequiredFile>
+      <_QGamesSDLRequiredFile Include="Main library" Condition="'$(QGamesSDLMainLibrary)' != ''">
+        <Variable>$(QGamesSDLEnvironmentPrefix)_HOME</Variable>
+        <Root>$(QGamesSDLCoreRoot)</Root>
+        <Path>$(QGamesSDLCoreLibraryDir)\$(QGamesSDLMainLibrary)</Path>
+      </_QGamesSDLRequiredFile>
+    </ItemGroup>
+
+    <Error Condition="'@(_QGamesSDLRequiredFile)' != '' And '%(_QGamesSDLRequiredFile.Root)' == ''"
+           Text="$(MSBuildProjectName) ($(Configuration)|$(Platform), SDL$(QGamesSDLVersion)): %(_QGamesSDLRequiredFile.Variable) is not set. Required %(_QGamesSDLRequiredFile.Identity): %(_QGamesSDLRequiredFile.Path)." />
+    <Error Condition="'@(_QGamesSDLRequiredFile)' != '' And !Exists('%(_QGamesSDLRequiredFile.Path)')"
+           Text="$(MSBuildProjectName) ($(Configuration)|$(Platform), SDL$(QGamesSDLVersion)): missing %(_QGamesSDLRequiredFile.Identity). %(_QGamesSDLRequiredFile.Variable) points to '%(_QGamesSDLRequiredFile.Root)'. Expected '%(_QGamesSDLRequiredFile.Path)'." />
+    <Message Importance="high" Text="$(MSBuildProjectName) ($(Configuration)|$(Platform)): SDL$(QGamesSDLVersion) dependencies verified." />
+  </Target>
+</Project>

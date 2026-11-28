@@ -19,7 +19,7 @@
 #include <OgreRenderWindow.h>
 #include <OgreCamera.h>
 #include <OgreHeaderSuffix.h>
-#include <SDL.h>
+#include <SDL/sdlcore.hpp>
 
 #ifndef __QGAMES_OGRESCREEN__
 #define __QGAMES_OGRESCREEN__
@@ -58,8 +58,11 @@ class OGREScreen : public QGAMES::Screen
 
 	OGREScreen (Ogre::Root* r, 
 		const std::string& t, const QGAMES::Position& p, int w, int h, 
-		int wPX, int wPY, float sX = 1.0f, float sY = 1.0f);
+		int wPX, int wPY, float sX = 1.0f, float sY = 1.0f, bool useSDLWindow = true);
 	~OGREScreen ();
+
+	bool isInitialized () const override
+							{ return (_window != nullptr && _error.empty ()); }
 
 	/** @see parent. */
 	virtual void setIcon (QGAMES::Form* f);
@@ -282,6 +285,12 @@ class OGREScreen : public QGAMES::Screen
 	Ogre::MaterialPtr formMaterial (OGRE2DForm* frm);
 
 	private:
+	/** Creates the render target and, when requested, its SDL host window. */
+	bool initializeWindow (bool useSDLWindow);
+	bool configureSDLWindow (SDL_Window* window, bool fullscreen, int& width, int& height);
+	void* nativeWindowHandle (SDL_Window* window) const;
+	bool recordError (const char* operation, const char* detail);
+
 	/** A reference to the root basic element of OGRE system.
 		This reference is to owned by this class. */
 	Ogre::Root* _root;
@@ -289,6 +298,7 @@ class OGREScreen : public QGAMES::Screen
 	Ogre::RenderWindow* _window;
 	SDL_Window* _SDLWindow;
 	SDL_Renderer* _SDLRenderer;
+	std::string _error;
 	/** Which were the last positions of the window. */
 	int _windowPositionX, _windowPositionY;
 	/** The sclate of the window. */
@@ -297,9 +307,6 @@ class OGREScreen : public QGAMES::Screen
 	Ogre::MaterialPtr _whiteMaterial;
 	/** A set with the textures used to paint */
 	std::map <int, Ogre::MaterialPtr> _formMaterials; // The id of the form
-
-	/* Has a window ever been created? How many? */
-	static int _ONEWINDOWCREATED;
 };
 
 #endif

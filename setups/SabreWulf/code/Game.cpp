@@ -417,6 +417,8 @@ QGAMES::MapBuilder* SabreWulfGame::createMapBuilder ()
 void SabreWulfGame::initialize ()
 {
 	QGAMES::ArcadeGame::initialize ();
+	if (!isInitialized ())
+		return;
 
 	// Sets an icon to the screen...
 	mainScreen () -> setIcon (formBuilder () -> form (__SABREWULFICO__));

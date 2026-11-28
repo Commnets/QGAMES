@@ -24,8 +24,9 @@ class SDLSoundSystem;
 class SDLSoundBuilder : public QGAMES::SoundBuilder
 {
 	public:
-	SDLSoundBuilder (const std::string& dF);
-	virtual ~SDLSoundBuilder ();
+	SDLSoundBuilder (const std::string& dF)
+		: QGAMES::SoundBuilder (dF)
+							{ }
 
 	protected:
 	/** @see parent. */

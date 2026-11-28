@@ -1,21 +1,31 @@
 #include "stdafx.h"
+
+#if QGAMES_SDL_VERSION == 3 && defined (_CONSOLE)
+#define SDL_MAIN_HANDLED
+#endif
+
+#include <SDL/sdlcore.hpp>
+
+#if QGAMES_SDL_VERSION == 3
+#include <SDL3/SDL_main.h>
+#endif
 #include "GameApp.hpp"
 
-#ifndef _CONSOLE
-#include <SDL.h>
-#ifdef __cplusplus
-#define C_LINKAGE "C"
-#else
-#define C_LINKAGE
-#endif /* __cplusplus */
+#if defined (_CONSOLE)
+int _tmain (int argc, _TCHAR* argv [])
+#elif QGAMES_SDL_VERSION == 2
 #if _MSC_VER >= 1900
-extern C_LINKAGE FILE __iob_func[3] = { *stdin,*stdout,*stderr };
+extern "C" FILE __iob_func [3] = { *stdin, *stdout, *stderr };
 #endif
-extern C_LINKAGE int main (int argc, char *argv [])
+extern "C" int main (int argc, char* argv [])
 #else
-int _tmain (int argc, char *argv [])
-#endif /* _CONSOLE */
+int main (int argc, char* argv [])
+#endif
 {
+#if QGAMES_SDL_VERSION == 3 && defined (_CONSOLE)
+	SDL_SetMainReady ();
+#endif
+
 #ifdef NDEBUG
 	// In the release version, the resources are in a zip file
 	// This instruction reads them and store in temporaly files when needed!

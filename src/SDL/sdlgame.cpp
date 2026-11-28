@@ -6,28 +6,73 @@
 #include <SDL/sdlsoundbuilder.hpp>
 #include <FMOD/fmodsoundbuilder.hpp>
 #include <Common/game.hpp>
-#include <SDL_ttf.h>
+#include <cstdlib>
 #include <iostream>
 #include <assert.h>
 
 // ---
+SDLGame::~SDLGame ()
+{
+	shutdownSDL ();
+}
+
+// ---
 bool SDLGame::initialize ()
 {
-	int e = SDL_Init (!_usingFMOD ? SDL_INIT_EVERYTHING 
-								  : (SDL_INIT_TIMER | SDL_INIT_VIDEO | SDL_INIT_EVENTS | // Without AUDIO
-									 SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_GAMECONTROLLER));
-#ifndef NDEBUG
-	if (e != 0)
-		std::cout << SDL_GetError () << std::endl;
+	if (_initializationState != InitializationState::NotInitialized)
+		return (true);
+
+#if QGAMES_SDL_VERSION == 2
+	const Uint32 flags = _usingFMOD
+		? (SDL_INIT_TIMER | SDL_INIT_VIDEO | SDL_INIT_EVENTS |
+		   SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_GAMECONTROLLER)
+		: SDL_INIT_EVERYTHING;
+	const bool sdlInitialized = (SDL_Init (flags) == 0);
+#else
+	SDL_InitFlags flags = SDL_INIT_VIDEO | SDL_INIT_EVENTS |
+		SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC | SDL_INIT_GAMEPAD;
+	if (!_usingFMOD)
+		flags |= SDL_INIT_AUDIO;
+
+	const bool sdlInitialized = SDL_Init (flags);
 #endif
 
-	e = TTF_Init ();
+	if (!sdlInitialized)
+	{
 #ifndef NDEBUG
-	if (e == -1)
-		std::cout << TTF_GetError () << std::endl;
+		std::cout << "SDL_Init: " << SDL_GetError () << std::endl;
+#endif
+		SDL_Quit ();
+
+		return (false);
+	}
+
+#if QGAMES_SDL_VERSION == 2
+	const bool ttfInitialized = (TTF_Init () == 0);
+#else
+	const bool ttfInitialized = TTF_Init ();
 #endif
 
-	return ((e == 0) ? true : false);
+	if (!ttfInitialized)
+	{
+#ifndef NDEBUG
+		std::cout << "TTF_Init: " << SDL_GetError () << std::endl;
+#endif
+		SDL_Quit ();
+
+		return (false);
+	}
+
+	_initializationState = InitializationState::LibrariesInitialized;
+
+	return (true);
+}
+
+// ---
+void SDLGame::initializeScreens ()
+{
+	if (_initializationState == InitializationState::LibrariesInitialized)
+		_initializationState = InitializationState::ScreensInitialized;
 }
 
 // ---
@@ -44,12 +89,11 @@ QGAMES::SoundBuilder* SDLGame::createSoundBuilder ()
 {
 	assert (game ()); // It has to be a game linked...
 
-	QGAMES::SoundBuilder* result = 
-		new SDLSoundBuilder (game () -> parameter (__GAME_PROPERTYSOUNDSFILE__));
+	const std::string soundFile = game () -> parameter (__GAME_PROPERTYSOUNDSFILE__);
 	if (_usingFMOD)
-		result = new FMODSoundBuilder (game () -> parameter (__GAME_PROPERTYSOUNDSFILE__));
+		return (new FMODSoundBuilder (soundFile));
 
-	return (result);
+	return (new SDLSoundBuilder (soundFile));
 }
 
 // ---
@@ -64,13 +108,18 @@ QGAMES::InputHandler* SDLGame::createInputHandler (QGAMES::InputHandler::Behavio
 QGAMES::Screen* SDLGame::createScreen (const std::string& t, const QGAMES::Position& pos, 
 		int w, int h, int pX, int pY)
 {
-	// This is just only because a bug in SDL version
-	// They say they will solve it in further versions...we will see!!
-	// This happens when the version of the sdl linked to is less than 2.0.20!
-	SDL_version v; SDL_GetVersion (&v);
-	bool scl = SDL_VERSIONNUM (v.major, v.minor, v.patch) < SDL_VERSIONNUM (2, 0, 20);
-	float sX = scl ? (float) std::atof (game () -> parameter (__GAME_XSCALE__).c_str ()) : 1.0f;
-	float sY = scl ? (float) std::atof (game () -> parameter (__GAME_YSCALE__).c_str ()) : 1.0f;
+#if QGAMES_SDL_VERSION == 2
+	// SDL versions older than 2.0.20 need the configured scale.
+	SDL_version v;
+	SDL_GetVersion (&v);
+	const bool scl = SDL_VERSIONNUM (v.major, v.minor, v.patch) < SDL_VERSIONNUM (2, 0, 20);
+	const float sX = scl ? (float) std::atof (game () -> parameter (__GAME_XSCALE__).c_str ()) : 1.0f;
+	const float sY = scl ? (float) std::atof (game () -> parameter (__GAME_YSCALE__).c_str ()) : 1.0f;
+#else
+	const float sX = 1.0f;
+	const float sY = 1.0f;
+#endif
+
 	return (new SDLScreen (t, pos, w, h, pX, pY, sX, sY));
 }
 
@@ -93,8 +142,20 @@ void SDLGame::handleEvents ()
 // ---
 void SDLGame::finalize ()
 {
-	SDL_Quit ();
+	// After screen initialization, Game releases its resources before deleting this implementation.
+	if (_initializationState == InitializationState::LibrariesInitialized)
+		shutdownSDL ();
+}
+
+// ---
+void SDLGame::shutdownSDL ()
+{
+	if (_initializationState == InitializationState::NotInitialized)
+		return;
+
 	TTF_Quit ();
+	SDL_Quit ();
+	_initializationState = InitializationState::NotInitialized;
 }
 
 // ---
@@ -107,120 +168,6 @@ void SDLGame::treatEvent (const QGAMES::Event& evnt)
 // ---
 void SDLGame::treatEvent (SDL_Event& evnt)
 {
-	switch (evnt.type)
-	{
-		case SDL_QUIT:
-			game () -> exitGame ();
-			break;
-
-		case SDL_JOYAXISMOTION:
-			{
-				QGAMES::JoystickMovementEventData* dt = 
-					new QGAMES::JoystickMovementEventData;
-				dt -> _numberJoystick = evnt.jaxis.which;
-				dt -> _numberAxis = evnt.jaxis.axis;
-				dt -> _deadLine = evnt.jaxis.value;
-				game () -> inputHandler () -> onJoystickAxisMoveEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_JOYBUTTONDOWN:
-			{
-				QGAMES::JoystickButtonEventData* dt =
-					new QGAMES::JoystickButtonEventData;
-				dt -> _numberJoystick = evnt.jaxis.which;
-				dt -> _numberButton = evnt.jbutton.button;
-				dt -> _on = true;
-				game () -> inputHandler () -> onJoystickButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-			
-		case SDL_JOYBUTTONUP:
-			{
-				QGAMES::JoystickButtonEventData* dt =
-					new QGAMES::JoystickButtonEventData;
-				dt -> _numberJoystick = evnt.jaxis.which;
-				dt -> _numberButton = evnt.jbutton.button;
-				dt -> _on = false;
-				game () -> inputHandler () -> onJoystickButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_KEYDOWN:
-			{
-				QGAMES::KeyBoardEventData* dt = 
-					new QGAMES::KeyBoardEventData;
-				dt -> _key = evnt.key.keysym.scancode;
-				dt -> _on = (evnt.key.state == SDL_PRESSED) ? true : false;
-				dt -> _repeat = (evnt.key.repeat) ? true : false;
-				dt -> _unicode = evnt.key.keysym.sym;
-				dt -> _internalCode = game () -> inputHandler () -> translateKeyCode (dt -> _key); 
-				game () -> inputHandler () -> onKeyboardEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_KEYUP:
-			{
-				QGAMES::KeyBoardEventData* dt = 
-					new QGAMES::KeyBoardEventData;
-				dt -> _key = evnt.key.keysym.scancode;
-				dt -> _repeat = false;
-				dt -> _on = false;
-				dt -> _unicode = evnt.key.keysym.sym;
-				dt -> _internalCode = game () -> inputHandler () -> translateKeyCode (dt -> _key); 
-				game () -> inputHandler () -> onKeyboardEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_MOUSEMOTION:
-			{
-				QGAMES::MouseMovementEventData* dt = 
-					new QGAMES::MouseMovementEventData;
-				dt -> _x = evnt.motion.x;
-				dt -> _y = evnt.motion.y;
-				game () -> inputHandler () -> onMouseMovementEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_MOUSEBUTTONDOWN:
-			{
-				QGAMES::MouseButtonEventData* dt = 
-					new QGAMES::MouseButtonEventData;
-				dt -> _button = evnt.button.button;
-				dt -> _on = true;
-				dt -> _internalCode = game () -> inputHandler () -> translateMouseButtonCode (dt -> _button);
-				game () -> inputHandler () -> onMouseButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		case SDL_MOUSEBUTTONUP:
-			{
-				QGAMES::MouseButtonEventData* dt = 
-					new QGAMES::MouseButtonEventData;
-				dt -> _button = evnt.button.button;
-				dt -> _on = false;
-				dt -> _internalCode = game () -> inputHandler () -> translateMouseButtonCode (dt -> _button);
-				game () -> inputHandler () -> onMouseButtonEvent (dt);
-				delete (dt);
-			}
-
-			break;
-
-		default:
-			break;
-	}
+	SDLInputHandler* input = static_cast <SDLInputHandler*> (game () -> inputHandler ());
+	input -> treatSDLEvent (evnt);
 }

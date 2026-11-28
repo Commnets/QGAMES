@@ -108,6 +108,8 @@ void GameApplication::initialize ()
 	// Caclling this parent method, the game is created and the
 	// resources redistributed to the players...
 	QGAMES::BoardGameApplication::initialize ();
+	if (!isInitialized ())
+		return;
 
 	// Sets the icon to the window...
 	mainScreen () -> setIcon (formBuilder () -> form (__APPLICATIONICONFORM__));

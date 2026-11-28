@@ -1,68 +1,90 @@
 #include <SDL/sdlsoundbuilder.hpp>
 #include <SDL/sdlsound.hpp>
-#include <SDL_mixer.h>
 #include <Common/resourcesreader.hpp>
-#include <iostream>
+#include <memory>
 
-// ---
-SDLSoundBuilder::SDLSoundBuilder (const std::string& dF)
-	: QGAMES::SoundBuilder (dF)
+namespace
 {
-	int e = Mix_OpenAudio (MIX_DEFAULT_FREQUENCY, AUDIO_S16, 2, 4096);
-	#ifndef NDEBUG
-	if (e != 0)
-		std::cout << Mix_GetError () << std::endl;
-	#endif
+	/** Keeps a defined sound usable when its audio could not be loaded. */
+	class UnavailableSDLSound : public QGAMES::Sound
+	{
+		public:
+		UnavailableSDLSound (int id, sound_type t, const std::string& s, int l)
+			: QGAMES::Sound (id, t, s, l)
+		{
+			_realChannel = -1;
+		}
+
+		int play (int) override
+							{ return (-1); }
+		void pause () override
+							{ }
+		void resume () override
+							{ }
+		void stop () override
+							{ }
+		bool isPlaying () override
+							{ return (false); }
+	};
 }
 
 // ---
-SDLSoundBuilder::~SDLSoundBuilder ()
-{
-	Mix_CloseAudio ();
-}
-
-//---
-QGAMES::Sound* SDLSoundBuilder::createSound 
+QGAMES::Sound* SDLSoundBuilder::createSound
 	(const QGAMES::SoundBuilder::SoundDefinition& def)
 {
-	QGAMES::Sound* result = NULL;
-
-	switch (def._type)
+	SDLSoundSystem* system = dynamic_cast <SDLSoundSystem*> (QGAMES::SoundSystem::system ());
+	if (system == nullptr || !system -> isInitialized ())
 	{
-		case QGAMES::Sound::SOUND_MUSIC:
-			{
-				Mix_Music* dt = Mix_LoadMUS (__RL (def._fileDefinition).c_str ());
-				if (dt != NULL)
-					result = new SDLSound (def._id, QGAMES::Sound::SOUND_MUSIC, def._fileDefinition,
-						def._loop, dt);
-				else
-					std::cout << SDL_GetError () << std::endl 
-							  << Mix_GetError () << std::endl;
-			}
-			break;
-
-		case QGAMES::Sound::SOUND_SFX:
-			{
-				Mix_Chunk* dt = Mix_LoadWAV (__RL (def._fileDefinition).c_str ());
-				if (dt != NULL)
-					result = new SDLSound (def._id, QGAMES::Sound::SOUND_SFX, def._fileDefinition,
-						def._loop, dt);
-				else
-					std::cout << SDL_GetError () << std::endl 
-							  << Mix_GetError () << std::endl;
-			}
-			break;
-
-		default:
-			break;
+		SDL_Log ("Could not load sound %d (%s): SDL mixer is unavailable",
+			def._id, def._fileDefinition.c_str ());
+		return (new UnavailableSDLSound (def._id, def._type, def._fileDefinition, def._loop));
 	}
 
-	return (result);
+	const std::string path = __RL (def._fileDefinition);
+	SDLSound* sound = nullptr;
+
+#if QGAMES_SDL_VERSION == 2
+	if (def._type == QGAMES::Sound::SOUND_MUSIC)
+	{
+		std::unique_ptr <Mix_Music, decltype (&Mix_FreeMusic)> audio
+			(Mix_LoadMUS (path.c_str ()), Mix_FreeMusic);
+		if (audio)
+		{
+			sound = new SDLSound (def._id, def._type, def._fileDefinition, def._loop, audio.get ());
+			audio.release ();
+		}
+	}
+	else if (def._type == QGAMES::Sound::SOUND_SFX)
+	{
+		std::unique_ptr <Mix_Chunk, decltype (&Mix_FreeChunk)> audio
+			(Mix_LoadWAV (path.c_str ()), Mix_FreeChunk);
+		if (audio)
+		{
+			sound = new SDLSound (def._id, def._type, def._fileDefinition, def._loop, audio.get ());
+			audio.release ();
+		}
+	}
+#else
+	const bool predecode = (def._type == QGAMES::Sound::SOUND_SFX);
+	std::unique_ptr <MIX_Audio, decltype (&MIX_DestroyAudio)> audio
+		(MIX_LoadAudio (system -> mixer (), path.c_str (), predecode), MIX_DestroyAudio);
+	if (audio)
+	{
+		sound = new SDLSound (def._id, def._type, def._fileDefinition, def._loop, audio.get ());
+		audio.release ();
+	}
+#endif
+
+	if (sound != nullptr)
+		return (sound);
+
+	SDL_Log ("Could not load sound %d (%s): %s", def._id, path.c_str (), SDL_GetError ());
+	return (new UnavailableSDLSound (def._id, def._type, def._fileDefinition, def._loop));
 }
 
 // ---
 void SDLSoundBuilder::createSoundSystem ()
 {
-	QGAMES::SoundSystem* nS = new SDLSoundSystem (); // THis a static object, so it is not needed to return it...
+	new SDLSoundSystem ();
 }
 

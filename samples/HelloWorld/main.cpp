@@ -9,10 +9,20 @@
  */
 
 #include "stdafx.h"
+
+#if QGAMES_SDL_VERSION == 3 && defined (_CONSOLE)
+#define SDL_MAIN_HANDLED
+#endif
+
+#include <SDL/sdlcore.hpp>
+
+#if QGAMES_SDL_VERSION == 3
+#include <SDL3/SDL_main.h>
+#endif
 #include <SDL/sdlgame.hpp>
 #include <SDL/sdlscreen.hpp>
 #include <SDL/sdlform.hpp>
-#include <SDL_image.h>
+#include <SDL/sdlimage.hpp>
 #include "Defs.hpp"
 
 namespace HelloWorld
@@ -172,11 +182,10 @@ void HelloWorld::Game::initialize ()
 	QGAMES::Sprite2DFormData* ninjaFormData = 
 		new QGAMES::Sprite2DFormData (10, 0 /* Ortogonal */, 
 			0, 0, 640, 64, 64, 64, 255, 0, new QGAMES::Sprite2DFrameDataFactory);
-	SDL_Surface* sfc = IMG_Load (std::string ("./ninjaright.png").c_str ());
+	SDLImageSurface sfc (IMG_Load ("./ninjaright.png"));
 	_ninjaForm = new SDLForm (0, std::string ("ninja"), 
 			10, std::string ("./ninjaright.png"), 640, 64, ninjaFormData, 
-			SDL_CreateTextureFromSurface (scr -> render (), sfc));
-	SDL_FreeSurface (sfc);
+			SDL_CreateTextureFromSurface (scr -> render (), sfc.get ()));
 	_ninjaForm -> preLoad ();
 
 	/** Creates the ninja entity. */
@@ -216,21 +225,21 @@ void HelloWorld::Game::finalize ()
 	_ninjaForm = nullptr;
 }
 
-#ifndef _CONSOLE
-#include <SDL.h>
-#ifdef __cplusplus
-#define C_LINKAGE "C"
-#else
-#define C_LINKAGE
-#endif /* __cplusplus */
+#if defined (_CONSOLE)
+int _tmain (int argc, _TCHAR* argv [])
+#elif QGAMES_SDL_VERSION == 2
 #if _MSC_VER >= 1900
-extern C_LINKAGE FILE __iob_func[3] = { *stdin,*stdout,*stderr };
+extern "C" FILE __iob_func [3] = { *stdin, *stdout, *stderr };
 #endif
-extern C_LINKAGE int main (int argc, char *argv[])
+extern "C" int main (int argc, char* argv [])
 #else
-int _tmain (int argc, char *argv [])
-#endif /* _CONSOLE */
+int main (int argc, char* argv [])
+#endif
 {
+#if QGAMES_SDL_VERSION == 3 && defined (_CONSOLE)
+	SDL_SetMainReady ();
+#endif
+
 	HelloWorld::Game game;
 	game.setLinkDrawToFrameRate (true);
 	game.exec ();

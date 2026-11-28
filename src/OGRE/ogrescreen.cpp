@@ -2,126 +2,282 @@
 #include <CommonOGRE/ogredefinitions.hpp>
 #include <Common/game.hpp>
 #include <Common/resourcesreader.hpp>
+#include <SDL/sdlimage.hpp>
 #include <OgreViewport.h>
 #include <OgreRoot.h>
 #include <OgreCamera.h>
+#include <OgreException.h>
 #if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
-#include <Windows.h> // To move the screen to the middle of the screen...
+#include <Windows.h>
 #endif
-#include <SDL_image.h>
-#include <SDL_syswm.h> // To get native Window info to be passed to OGRE...
-#include <iostream>
-
-int OGREScreen::_ONEWINDOWCREATED = 0;
+#if QGAMES_SDL_VERSION == 2
+#include <SDL_syswm.h>
+#endif
+#include <cmath>
+#include <cstdint>
+#include <limits>
 
 // ---
-OGREScreen::OGREScreen (Ogre::Root* r, 
-		const std::string& t, const QGAMES::Position& p, int w, int h, int wPX, int wPY, float sX, float sY)
+OGREScreen::OGREScreen (Ogre::Root* r,
+		const std::string& t, const QGAMES::Position& p, int w, int h, int wPX, int wPY, float sX, float sY,
+		bool useSDLWindow)
 	: QGAMES::Screen (t, w, h),
 	  _root (r),
-	  _window (NULL),
-	  _SDLWindow (NULL),
-	  _SDLRenderer (NULL),
+	  _window (nullptr),
+	  _SDLWindow (nullptr),
+	  _SDLRenderer (nullptr),
+	  _error (),
 	  _windowPositionX (wPX), _windowPositionY (wPY),
 	  _scaleX (sX), _scaleY (sY),
-	  _whiteMaterial (), /** Null */ _formMaterials () /** Empty. */
+	  _whiteMaterial (), _formMaterials ()
 {
-	assert (_root);
+	if (!initializeWindow (useSDLWindow))
+		return;
 
-	// Create the window associated to a SDL one...
+	// The default camera is used for QGAMES 2D drawing.
+	QGAMES::Camera* cm = new QGAMES::Camera (
+		std::string (__QGAMES_MAINCAMERAID__), QGAMES::Camera::ProjectionType::_ORTHOGONAL,
+		new QGAMES::ZoommerOnScreen (__BD 1, w, h, QGAMES::ZoommerOnScreen::_TOUPLEFT), w, h, p);
+	addCamera (cm);
+	setCurrentCamera (cm);
+}
+
+// ---
+bool OGREScreen::initializeWindow (bool useSDLWindow)
+{
+	if (_root == nullptr || _root -> getRenderSystem () == nullptr)
+		return (recordError ("Creating the OGRE screen", "The render system is unavailable"));
+	if (_visualWidth <= 0 || _visualHeight <= 0)
+		return (recordError ("Creating the OGRE screen", "Invalid window dimensions"));
+
+	Ogre::RenderSystem* renderSystem = _root -> getRenderSystem ();
+	Ogre::ConfigOptionMap ropts = renderSystem -> getConfigOptions ();
 	Ogre::NameValuePairList miscParams;
-	Ogre::ConfigOptionMap ropts = _root -> getRenderSystem () -> getConfigOptions ();
 	miscParams ["FSAA"] = ropts ["FSAA"].currentValue;
 	miscParams ["vsync"] = ropts ["VSync"].currentValue;
 	miscParams ["gamma"] = ropts ["sRGB Gamma Conversion"].currentValue;
-	if (_ONEWINDOWCREATED != 0)
-		miscParams ["currentGLContext"] = "true"; // The global context was already created...
+	int width = _visualWidth, height = _visualHeight;
+	std::unique_ptr <SDL_Window, decltype (&SDL_DestroyWindow)> window (nullptr, SDL_DestroyWindow);
+	std::unique_ptr <SDL_Renderer, decltype (&SDL_DestroyRenderer)> renderer (nullptr, SDL_DestroyRenderer);
 
-	if (!SDL_WasInit (SDL_INIT_VIDEO))
+	if (useSDLWindow)
 	{
-		int e = SDL_InitSubSystem (SDL_INIT_VIDEO);
-#ifndef NDEBUG
-		if (e != 0)
-			std::cout << SDL_GetError () << std::endl; // Just in case...
+		const bool fullscreen = ropts ["Full Screen"].currentValue == "Yes";
+		const auto flags = fullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE;
+#if QGAMES_SDL_VERSION == 2
+		window.reset (SDL_CreateWindow (_title.c_str (), _windowPositionX, _windowPositionY, width, height, flags));
+#else
+		window.reset (SDL_CreateWindow (_title.c_str (), width, height, flags));
 #endif
+		if (!window)
+			return (recordError ("SDL_CreateWindow", SDL_GetError ()));
+		if (!configureSDLWindow (window.get (), fullscreen, width, height))
+			return (false);
 
-		Uint32 flags = (ropts ["Full Screen"].currentValue == "Yes") 
-			? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE; // Full screen?
-		_SDLWindow = SDL_CreateWindow (t.c_str(),
-			SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, w, h, flags); // A pointer to the SDL Window...
-		assert (_SDLWindow); // Has to be created...
-		_SDLRenderer = SDL_CreateRenderer (_SDLWindow, -1, 
-			SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
-		assert (_SDLRenderer); // Too. It is neccessary to draw later in 2D...
+		// Keep the auxiliary renderer available to callers of SDLRenderer.
+#if QGAMES_SDL_VERSION == 2
+		renderer.reset (SDL_CreateRenderer (window.get (), -1,
+			SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE));
+#else
+		renderer.reset (SDL_CreateRenderer (window.get (), nullptr));
+		if (renderer && !SDL_SetRenderVSync (renderer.get (), 1))
+			SDL_Log ("Could not enable VSync on the auxiliary SDL renderer: %s", SDL_GetError ());
+#endif
+		if (!renderer)
+			SDL_Log ("Could not create the auxiliary SDL renderer: %s", SDL_GetError ());
 
-		SDL_SysWMinfo wmInfo;
-		SDL_VERSION (&wmInfo.version);
-		SDL_GetWindowWMInfo (_SDLWindow, &wmInfo); // Shich is the Id of the new window?
+		SDL_ClearError ();
+		void* handle = nativeWindowHandle (window.get ());
+		if (handle == nullptr)
+			return (recordError ("Getting the native SDL window handle", SDL_GetError ()));
 
-		miscParams ["externalWindowHandle"] = Ogre::StringConverter::toString (size_t (wmInfo.info.win.window));
+		miscParams ["externalWindowHandle"] =
+			Ogre::StringConverter::toString (reinterpret_cast <std::uintptr_t> (handle));
+	}
+	else if (renderSystem -> getName ().find ("OpenGL") != Ogre::String::npos)
+		miscParams ["currentGLContext"] = "true";
+
+	try
+	{
+		_window = _root -> createRenderWindow (_title, width, height, false, &miscParams);
+		if (_window == nullptr)
+			return (recordError ("Creating the OGRE render window", nullptr));
+		if (!window)
+			_window -> reposition (_windowPositionX, _windowPositionY);
+	}
+	catch (const Ogre::Exception& error)
+	{
+		if (_window != nullptr)
+		{
+			_root -> destroyRenderTarget (_window);
+			_window = nullptr;
+		}
+		return (recordError ("Creating the OGRE render window", error.getFullDescription ().c_str ()));
 	}
 
-	_window = _root -> createRenderWindow (t, w, h, false, &miscParams);
-	_window -> resize (w, h);
-	_window -> reposition (wPX, wPY);
+	_SDLWindow = window.release ();
+	_SDLRenderer = renderer.release ();
 
-	_ONEWINDOWCREATED++;
+	return (true);
+}
 
-	// Sets the camera, because none has been created before by default...
-	QGAMES::Camera* cm = new QGAMES::Camera (
-			std::string (__QGAMES_MAINCAMERAID__), // Main camera...
-			QGAMES::Camera::ProjectionType::_ORTHOGONAL, 
-			new QGAMES::ZoommerOnScreen (__BD 1 /** no zoom. */, w, h, QGAMES::ZoommerOnScreen::_TOUPLEFT), 
-			w, h, p);
-	addCamera (cm); // Probably this camera will be deleted later as it is not an  "OGRE" camara!
-	setCurrentCamera (cm); // By default the camera is the current one...
+// ---
+bool OGREScreen::configureSDLWindow (SDL_Window* window, bool fullscreen, int& width, int& height)
+{
+#if QGAMES_SDL_VERSION == 2
+	SDL_GetWindowSize (window, &width, &height);
+#else
+	if (!fullscreen)
+	{
+		if (!SDL_SetWindowPosition (window, _windowPositionX, _windowPositionY) || !SDL_SyncWindow (window))
+			return (recordError ("Setting the initial window position", SDL_GetError ()));
+
+		const float scale = SDL_GetWindowDisplayScale (window);
+		if (std::isfinite (scale) && scale > 0.0f)
+		{
+			const double scaledWidth = std::round (static_cast <double> (_visualWidth) * scale);
+			const double scaledHeight = std::round (static_cast <double> (_visualHeight) * scale);
+			const double maxSize = (std::numeric_limits <int>::max) ();
+			if (scaledWidth < 1 || scaledHeight < 1 || scaledWidth > maxSize || scaledHeight > maxSize)
+				return (recordError ("Scaling the OGRE window", "Invalid window dimensions"));
+			if (!SDL_SetWindowSize (window, static_cast <int> (scaledWidth), static_cast <int> (scaledHeight)) ||
+				!SDL_SyncWindow (window))
+				return (recordError ("Setting the scaled window size", SDL_GetError ()));
+		}
+		else
+			SDL_Log ("Could not determine the OGRE window display scale: %s", SDL_GetError ());
+	}
+	if (!SDL_GetWindowSizeInPixels (window, &width, &height))
+		return (recordError ("Reading the SDL window size", SDL_GetError ()));
+#endif
+	if (width <= 0 || height <= 0)
+		return (recordError ("Reading the SDL window size", "Invalid window dimensions"));
+
+	return (true);
+}
+
+// ---
+void* OGREScreen::nativeWindowHandle (SDL_Window* window) const
+{
+#if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
+#if QGAMES_SDL_VERSION == 2
+	SDL_SysWMinfo info = {};
+	SDL_VERSION (&info.version);
+	if (SDL_GetWindowWMInfo (window, &info) && info.subsystem == SDL_SYSWM_WINDOWS)
+		return (info.info.win.window);
+#else
+	const SDL_PropertiesID properties = SDL_GetWindowProperties (window);
+	if (properties != 0)
+		return (SDL_GetPointerProperty (properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+#endif
+#endif
+
+	return (nullptr);
+}
+
+// ---
+bool OGREScreen::recordError (const char* operation, const char* detail)
+{
+	_error = operation;
+	if (detail != nullptr && *detail != '\0')
+		_error += std::string (": ") + detail;
+	SDL_Log ("%s", _error.c_str ());
+
+	return (false);
 }
 
 // ---
 OGREScreen::~OGREScreen ()
 {
-	_root -> destroyRenderTarget (_window);
-
-	SDL_DestroyWindow (_SDLWindow);
-	if (--_ONEWINDOWCREATED == 0)
-		SDL_QuitSubSystem(SDL_INIT_VIDEO);
+	if (_window != nullptr)
+		_root -> destroyRenderTarget (_window);
+	if (_SDLRenderer != nullptr)
+		SDL_DestroyRenderer (_SDLRenderer);
+	if (_SDLWindow != nullptr)
+		SDL_DestroyWindow (_SDLWindow);
 }
 
 // ---
 void OGREScreen::setIcon (QGAMES::Form* f)
 {
-	QGAMES::Sprite2D* sp = static_cast <QGAMES::Sprite2D*> (f);
-	if (!sp)
-		return; // It has to be something in 2D
+	QGAMES::Sprite2D* sp = dynamic_cast <QGAMES::Sprite2D*> (f);
+	if (_SDLWindow == nullptr || sp == nullptr)
+		return;
 
-	// The form used has to be an sprite 2d...
-	// Otherwise the icon will not be drawn!
-	std::string s = sp -> source (); 
-	SDL_Surface* sfc = IMG_Load ((__RL (s)).c_str ());
-	SDL_SetWindowIcon (_SDLWindow, sfc);
-	SDL_FreeSurface (sfc);
+	const std::string path = __RL (sp -> source ());
+	SDLImageSurface icon (IMG_Load (path.c_str ()));
+	if (!icon)
+	{
+		SDL_Log ("Could not load OGRE window icon '%s': %s", path.c_str (), SDL_GetError ());
+		return;
+	}
+#if QGAMES_SDL_VERSION == 2
+	SDL_SetWindowIcon (_SDLWindow, icon.get ());
+#else
+	if (!SDL_SetWindowIcon (_SDLWindow, icon.get ()))
+		SDL_Log ("Could not set the OGRE window icon: %s", SDL_GetError ());
+#endif
 }
 
 // ---
 void OGREScreen::windowAtPosition (int x, int y)
 {
-	if (_window -> isFullScreen ())
-		return; // Full screen window can't be move to any position!
+	if (!isInitialized () || _window -> isFullScreen () ||
+		(_SDLWindow != nullptr && (SDL_GetWindowFlags (_SDLWindow) & SDL_WINDOW_FULLSCREEN) != 0))
+		return;
 
-	_window -> reposition (x, y);
-	_windowPositionX = x; _windowPositionY = y;
+	if (_SDLWindow != nullptr)
+	{
+#if QGAMES_SDL_VERSION == 2
+		SDL_SetWindowPosition (_SDLWindow, x, y);
+#else
+		if (!SDL_SetWindowPosition (_SDLWindow, x, y) || !SDL_SyncWindow (_SDLWindow))
+		{
+			SDL_Log ("Could not position the OGRE window: %s", SDL_GetError ());
+			return;
+		}
+#endif
+		_window -> windowMovedOrResized ();
+	}
+	else
+		_window -> reposition (x, y);
+
+	_windowPositionX = x;
+	_windowPositionY = y;
 }
 
 // ---
 void OGREScreen::windowAtCenter ()
 {
-	if (_window -> isFullScreen ()) 
-		return; // It is just in the middle!
+	if (!isInitialized () || _window -> isFullScreen () ||
+		(_SDLWindow != nullptr && (SDL_GetWindowFlags (_SDLWindow) & SDL_WINDOW_FULLSCREEN) != 0))
+		return;
 
-	SDL_DisplayMode d;
-	SDL_GetCurrentDisplayMode (0, &d);
-	windowAtPosition (((int) ((float) d.w / _scaleX) - _visualWidth) >> 1, 
-		(int) ((int) ((float) d.h / _scaleY) - _visualHeight) >> 1);
+	SDL_Rect bounds = {};
+	int width = static_cast <int> (_window -> getWidth ());
+	int height = static_cast <int> (_window -> getHeight ());
+#if QGAMES_SDL_VERSION == 2
+	const int display = (_SDLWindow != nullptr) ? SDL_GetWindowDisplayIndex (_SDLWindow) : 0;
+	const bool found = display >= 0 && SDL_GetDisplayUsableBounds (display, &bounds) == 0;
+	if (_SDLWindow != nullptr)
+		SDL_GetWindowSize (_SDLWindow, &width, &height);
+	if (found)
+	{
+		bounds.w = static_cast <int> (bounds.w / _scaleX);
+		bounds.h = static_cast <int> (bounds.h / _scaleY);
+	}
+#else
+	const SDL_DisplayID display = (_SDLWindow != nullptr) ? SDL_GetDisplayForWindow (_SDLWindow) : SDL_GetPrimaryDisplay ();
+	const bool found = display != 0 && SDL_GetDisplayUsableBounds (display, &bounds) &&
+		(_SDLWindow == nullptr || SDL_GetWindowSize (_SDLWindow, &width, &height));
+#endif
+	if (!found)
+	{
+		SDL_Log ("Could not center the OGRE window: %s", SDL_GetError ());
+		return;
+	}
+
+	windowAtPosition (bounds.x + (bounds.w - width) / 2, bounds.y + (bounds.h - height) / 2);
 }
 
 // ---

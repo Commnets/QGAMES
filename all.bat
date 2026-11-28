@@ -1,3 +1,13 @@
+@setlocal DisableDelayedExpansion
+@call :ReadQGamesSDLVersion
+@if errorlevel 1 exit /b 1
+@set SDLVERSION | "%SystemRoot%\System32\findstr.exe" /l /x /c:"SDLVERSION=2" /c:"SDLVERSION=3" >nul
+@if errorlevel 1 (
+	echo ERROR: QGamesSDLVersion must be 2 or 3.
+	exit /b 1
+)
+@echo QGamesSDLVersion from Directory.Build.props: "%SDLVERSION%"
+
 Echo --------------------------------------------------------------------
 Echo Generating documentation...
 cd .\docs
@@ -54,9 +64,11 @@ Echo --------------------------------------------------------------------
 
 Echo --------------------------------------------------------------------
 Echo Execute setups...
-cd .\setups
-CALL "setups"
-cd ..\
+pushd "%~dp0setups" || exit /b 1
+CALL "setups.bat" "%SDLVERSION%"
+set "SDLSETUPEXIT=%ERRORLEVEL%"
+popd
+if not "%SDLSETUPEXIT%"=="0" exit /b %SDLSETUPEXIT%
 Echo --------------------------------------------------------------------
 
 Echo --------------------------------------------------------------------
@@ -121,3 +133,55 @@ COPY .\setups\QGAMES\docs\*.zip .\setups\QGAMES\output
 COPY .\setups\QGAMES\Tests.sln .\setups\QGAMES\output
 COPY .\setups\QGAMES\README.rtf .\setups\QGAMES\output
 Echo --------------------------------------------------------------------
+@goto :eof
+
+:ReadQGamesSDLVersion
+@set "SDLVERSION="
+@set "SDLMSBUILD="
+@set "SDLQUERYERROR="
+@set "SDLVSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+@if not exist "%SDLVSWHERE%" (
+	echo ERROR: Cannot locate vswhere.exe. Install the Visual Studio Installer.
+	exit /b 1
+)
+@if not defined TEMP (
+	echo ERROR: TEMP is not defined. Cannot query QGamesSDLVersion.
+	exit /b 1
+)
+
+@set "SDLQUERYDIR=%TEMP%\QGAMES-SDL-%RANDOM%-%RANDOM%"
+@mkdir "%SDLQUERYDIR%" >nul 2>&1
+@if errorlevel 1 (
+	echo ERROR: Cannot create the temporary directory for the SDL version query.
+	exit /b 1
+)
+@set "SDLQUERYFILE=%SDLQUERYDIR%\query.txt"
+
+@"%SDLVSWHERE%" -latest -products * -requires Microsoft.Component.MSBuild -version "[17.8,)" -find MSBuild\Current\Bin\MSBuild.exe >"%SDLQUERYFILE%"
+@if errorlevel 1 (
+	set "SDLQUERYERROR=Visual Studio discovery failed."
+	goto :QGamesSDLQueryDone
+)
+@for /f "usebackq delims=" %%M in ("%SDLQUERYFILE%") do @if not defined SDLMSBUILD set "SDLMSBUILD=%%M"
+@if not defined SDLMSBUILD (
+	set "SDLQUERYERROR=MSBuild 17.8 or later was not found."
+	goto :QGamesSDLQueryDone
+)
+
+@"%SDLMSBUILD%" "%~dp0Directory.Build.props" -nologo -getProperty:QGamesSDLVersion >"%SDLQUERYFILE%"
+@if errorlevel 1 (
+	type "%SDLQUERYFILE%"
+	set "SDLQUERYERROR=Cannot read QGamesSDLVersion from Directory.Build.props."
+	goto :QGamesSDLQueryDone
+)
+@for /f "usebackq delims=" %%V in ("%SDLQUERYFILE%") do @if not defined SDLVERSION set "SDLVERSION=%%V"
+@if not defined SDLVERSION set "SDLQUERYERROR=MSBuild did not return QGamesSDLVersion."
+
+:QGamesSDLQueryDone
+@del /q "%SDLQUERYFILE%" >nul 2>&1
+@rd "%SDLQUERYDIR%" >nul 2>&1
+@if defined SDLQUERYERROR (
+	echo ERROR: %SDLQUERYERROR%
+	exit /b 1
+)
+@exit /b 0

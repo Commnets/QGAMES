@@ -498,6 +498,8 @@ QGAMES::MapBuilder* AticAtacGame::createMapBuilder ()
 void AticAtacGame::initialize ()
 {
 	QGAMES::ArcadeGame::initialize ();
+	if (!isInitialized ())
+		return;
 
 	// Sets the icon to the window...
 	mainScreen () -> setIcon (formBuilder () -> form (__ATICATACICONFORM__));

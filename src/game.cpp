@@ -1,5 +1,6 @@
 #include <Common/game.hpp>
 #include <Common/widgetsystem.hpp>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h>
@@ -701,9 +702,23 @@ void QGAMES::Game::initialize ()
 	// Just calling the method, the timer is created...
 	timer (); 
 
-	// Screen...
-	// Just trying to get the main screen, the screens are created!
-	mainScreen (); // At this point all screen are created first time!
+	// Looking for the main screen creates the screens on first use.
+	const bool hasMainScreen = existScreen (__QGAMES_MAINSCREEN__);
+	const bool screensInitialized = hasMainScreen &&
+		std::all_of (_screens.begin (), _screens.end (), [] (const auto& entry)
+		{
+			return (entry.second != nullptr && entry.second -> isInitialized ());
+		});
+	if (!screensInitialized)
+	{
+		for (const auto& entry : _screens)
+			delete (entry.second);
+		_screens.clear ();
+
+		_implementation -> finalize ();
+		return;
+	}
+
 	_implementation -> initializeScreens (); // Just in case...usually it is not needed!
 
 	(_preLoad) ? soundBuilder () -> preLoad () : soundBuilder ();

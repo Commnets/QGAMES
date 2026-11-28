@@ -6,7 +6,7 @@
 #define MyAppExeName "DragonWind.exe"
 #define MyProductName "Community Networks DragonWind"
 #define MyProductInfo "Community Networks DragonWind"
-#include "..\Commons\Commons.iss"
+#include "..\Commons\CommonSDL2.iss"
 
 [Setup]
 AppId={{F68BFD86-87FC-41C0-8154-38F64908516F}
@@ -58,13 +58,13 @@ Procedure InitializeWizard;
 Begin
 
   CreateAboutButtonAndURLLabel (WizardForm, WizardForm.CancelButton);
-  addLicensePage; { Defined in Common.iss }
+  addLicensePage; { Defined in CommonBase.iss }
   createCustomWizardPages;
 
 End;
 
 { To validate the local data introduced.
-  This method is called from the common.iss page, in the NexButtonClick Event.
+  This method is called from the CommonBase.iss page, in the NexButtonClick Event.
   Depending on the page you are, the data are validate.
   Once all data is valid, it is completed if needed. }
 Function NextButtonClick (curPageId: Integer) : Boolean;

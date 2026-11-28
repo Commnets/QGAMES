@@ -16,9 +16,14 @@
 #define __QGAMES_SDLSCREEN__
 
 #include <Common/screen.hpp>
-#include <SDL.h>
+#include <SDL/sdlcore.hpp>
+#if QGAMES_SDL_VERSION == 2
 #include <SDL_ttf.h>
+#else
+#include <SDL3_ttf/SDL_ttf.h>
+#endif
 #include <map>
+#include <utility>
 
 /** Class to represent a zommer in SDL. 
 	This is a software zoomer. It declares methods to activate and desactivate the zoom using 
@@ -54,6 +59,8 @@ class SDLScreen : public QGAMES::Screen
 		virtual void moveToBuffer (QGAMES::Screen::Buffer* b, int x = 0, int y = 0);
 
 		private:
+		void copyToTarget (SDL_Texture* target, int x, int y);
+
 		// Implementation
 		SDL_Texture* _textureBuffer;
 	};
@@ -64,6 +71,9 @@ class SDLScreen : public QGAMES::Screen
 	SDLScreen (const std::string& t, const QGAMES::Position& p, int w, int h, 
 		int wPX, int wPY, float sX = 1.0f, float sY = 1.0f);
 	virtual ~SDLScreen ();
+
+	bool isInitialized () const override
+							{ return (_window != nullptr && _render != nullptr && _error.empty ()); }
 
 	virtual void setIcon (QGAMES::Form* f);
 	virtual void windowAtPosition (int x, int y);
@@ -112,6 +122,11 @@ class SDLScreen : public QGAMES::Screen
 								  
 
 	private:
+	bool initializeWindow ();
+	bool recordError (const char* operation, const char* detail);
+	void copyTexture (SDL_Texture* texture, const SDL_Rect& source, const SDL_Rect& destination);
+	bool setRenderTarget (SDL_Texture* target);
+
 	void convertCoordinatesIntToSInt16 (int x, int y, Sint16& X, Sint16& Y);
 
 	private:
@@ -119,9 +134,14 @@ class SDLScreen : public QGAMES::Screen
 	SDL_Renderer* _render;
 	int _windowPositionX, _windowPositionY;
 	float _scaleX, _scaleY;
+	std::string _error;
+	bool _showOnFirstPresent = true;
+#if QGAMES_SDL_VERSION == 3
+	SDL_DisplayID _initialDisplay = 0;
+#endif
 
 	// Implementation
-	std::map <std::string, TTF_Font*> _fontsLoaded;
+	std::map <std::pair <std::string, int>, TTF_Font*> _fontsLoaded;
 };
 
 #endif

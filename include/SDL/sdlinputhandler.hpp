@@ -16,7 +16,7 @@
 #define __QGAMES_SDLINPUTHANDLER__
 
 #include <Common/inputhandler.hpp>
-#include <SDL.h>
+#include <SDL/sdlcore.hpp>
 #include <vector>
 #include <map>
 
@@ -30,7 +30,8 @@ class SDLInputHandler : public QGAMES::InputHandler
 	public:
 	SDLInputHandler (QGAMES::Game* g, QGAMES::InputHandler::Behaviour* bhv)
 		: QGAMES::InputHandler (g, bhv),
-		  _joysticks ()
+		  _joysticks (),
+		  _joystickSubsystemInitialized (false)
 							{ }
 
 	/** @see parent. */
@@ -48,7 +49,13 @@ class SDLInputHandler : public QGAMES::InputHandler
 
 	/** @see parent. */
 	virtual QGAMES::MouseStateData mouseState ();
+	void translateMouseMovementEvent (const SDL_MouseMotionEvent& event,
+		QGAMES::MouseMovementEventData& data) const;
+	/** Translates and dispatches an SDL event to QGAMES. */
+	void treatSDLEvent (const SDL_Event& evnt);
 	virtual QGAMES::JoystickStateData joystickState (unsigned int nJ);
+	/** Returns the QGAMES index of an opened joystick, or -1 if it is unknown. */
+	int joystickIndex (SDL_JoystickID id) const;
 	virtual QGAMES::KeyCode translateKeyCode (int kC);
 	virtual QGAMES::MouseButtonCode translateMouseButtonCode (int bC);
 
@@ -61,6 +68,8 @@ class SDLInputHandler : public QGAMES::InputHandler
 	virtual void treatJoystickStatus ();
 
 	protected:
+	/** Maps window coordinates to the logical coordinates used by this backend. */
+	virtual void mapMouseCoordinates (SDL_Window* window, float& x, float& y) const;
 	void initializeJoysticks ();
 	void finalizeJoysticks ();
 
@@ -68,6 +77,12 @@ class SDLInputHandler : public QGAMES::InputHandler
 	SDLJoysticks _joysticks;
 
 	private:
+#if QGAMES_SDL_VERSION == 3
+	/** Converts window coordinates to logical coordinates for the window renderer.
+		Leaves the input unchanged if the window render target is unavailable. */
+	void windowToRenderCoordinates (SDL_Window* window, float& x, float& y) const;
+#endif
+
 	/** This variable is a map to convert SDL key codes into QGAMES ones.
 		This is initialized at construction time.*/
 	static std::map <int, QGAMES::KeyCode> _keyCodes;
@@ -75,6 +90,7 @@ class SDLInputHandler : public QGAMES::InputHandler
 	/** This variable is a map to convert SDL mouse button codes into QGAMES ones. */
 	static std::map <int, QGAMES::MouseButtonCode> _mouseButtonCodes;
 	static std::map <int, QGAMES::MouseButtonCode> initMouseButtonCodes ();
+	bool _joystickSubsystemInitialized;
 };
 
 #endif

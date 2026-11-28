@@ -6,7 +6,7 @@
 #define MyAppExeName "Pacman.exe"
 #define MyProductName "Community Networks Pacman"
 #define MyProductInfo "Community Networks Pacman"
-#include "..\Commons\Commons.iss"
+#include "..\Commons\CommonSDL2.iss"
 
 [Setup]
 AppId={{5FC288BA-FA34-45B3-9CAB-3A72A44536BC}
@@ -87,13 +87,13 @@ Procedure InitializeWizard;
 Begin
 
   CreateAboutButtonAndURLLabel (WizardForm, WizardForm.CancelButton);
-  addLicensePage; { Defined in Common.iss }
+  addLicensePage; { Defined in CommonBase.iss }
   createCustomWizardPages;
 
 End;
 
 { To validate the local data introduced.
-  This method is called from the common.iss page, in the NexButtonClick Event.
+  This method is called from the CommonBase.iss page, in the NexButtonClick Event.
   Depending on the page you are, the data are validate.
   Once all data is valid, it is completed if needed. }
 Function NextButtonClick (curPageId: Integer) : Boolean;

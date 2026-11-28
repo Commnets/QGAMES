@@ -40,6 +40,10 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <QGamesSDLHeaders>Core</QGamesSDLHeaders>
+    <QGamesSDLLink>Core;Image</QGamesSDLLink>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
     <OutDir>..\..\exe\</OutDir>
@@ -58,13 +62,13 @@
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\projects\tinyxml;..\..\projects\tmxparser;..\..\include;$(OGRE_HOMEII)\include;$(OGRE_HOMEII)\include\OGRE;$(OGRE_HOMEII)\include\OGRE\Overlay;$(FMOD_HOME)\api\core\inc;$(SDL_HOME)\include;$(SDLIMAGE_HOME);$(SDLGFX_HOME);$(SDLTTF_HOME)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\projects\tinyxml;..\..\projects\tmxparser;..\..\include;$(OGRE_HOMEII)\include;$(OGRE_HOMEII)\include\OGRE;$(OGRE_HOMEII)\include\OGRE\Overlay;$(FMOD_HOME)\api\core\inc</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOMEII)\lib;$(SDL_HOME)\VisualC\$(Platform)\$(Configuration);$(SDLIMAGE_HOME)\VisualC\$(Platform)\$(Configuration);$(SDLMIXER_HOME)\VisualC\$(Platform)\$(Configuration);$(SDLGFX_HOME)\$(Platform)\$(Configuration);$(SDLTTF_HOME)\VisualC\$(Platform)\$(Configuration);$(FMOD_HOME)\api\core\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>CommonOGRED.lib;ArcadeLibD.lib;CommonlibD.lib;CommonSDLD.lib;FMODD.lib;tinyxmlD.lib;TmxParserD.lib;zpplibD.lib;OgreMain_d.lib;OgreOverlay_d.lib;OgreBites_d.lib;OgreRTShaderSystem_d.lib;fmod_vc.lib;SDL2D.lib;SDL2_imageD.lib;SDL2_gfxD.lib;SDL2_ttfD.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOMEII)\lib;$(FMOD_HOME)\api\core\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>CommonOGRED.lib;ArcadeLibD.lib;CommonlibD.lib;CommonSDLD.lib;FMODD.lib;tinyxmlD.lib;TmxParserD.lib;zpplibD.lib;OgreMain_d.lib;OgreOverlay_d.lib;OgreRTShaderSystem_d.lib;fmod_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -76,15 +80,15 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <PreprocessorDefinitions>WIN32;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\projects\tinyxml;..\..\projects\tmxparser;..\..\include;$(OGRE_HOMEII)\include;$(OGRE_HOMEII)\include\OGRE;$(OGRE_HOMEII)\include\OGRE\Overlay;$(FMOD_HOME)\api\core\inc;$(SDL_HOME)\include;$(SDLIMAGE_HOME);$(SDLGFX_HOME);$(SDLTTF_HOME)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\projects\tinyxml;..\..\projects\tmxparser;..\..\include;$(OGRE_HOMEII)\include;$(OGRE_HOMEII)\include\OGRE;$(OGRE_HOMEII)\include\OGRE\Overlay;$(FMOD_HOME)\api\core\inc</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>false</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
-      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOMEII)\lib;$(SDL_HOME)\VisualC\$(Platform)\$(Configuration);$(SDLIMAGE_HOME)\VisualC\$(Platform)\$(Configuration);$(SDLMIXER_HOME)\VisualC\$(Platform)\$(Configuration);$(SDLGFX_HOME)\$(Platform)\$(Configuration);$(SDLTTF_HOME)\VisualC\$(Platform)\$(Configuration);$(FMOD_HOME)\api\core\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>CommonOGRE.lib;Commonlib.lib;ArcadeLib.lib;CommonSDL.lib;FMOD.lib;tinyxml.lib;TmxParser.lib;zpplib.lib;OgreMain.lib;OgreOverlay.lib;SDL2.lib;SDL2_image.lib;SDL2_gfx.lib;SDL2_ttf.lib;OgreBites.lib;OgreRTShaderSystem.lib;fmod_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOMEII)\lib;$(FMOD_HOME)\api\core\lib\x86;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>CommonOGRE.lib;Commonlib.lib;ArcadeLib.lib;CommonSDL.lib;FMOD.lib;tinyxml.lib;TmxParser.lib;zpplib.lib;OgreMain.lib;OgreOverlay.lib;OgreRTShaderSystem.lib;fmod_vc.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

@@ -48,6 +48,8 @@ class OGREGame : public QGAMES::GameImplementation
 	OGREGame ()
 		: QGAMES::GameImplementation (),
 		  _root (NULL),
+		  _videoInitialized (false),
+		  _screensInitialized (false),
 		  _sceneManagers (),
 		  _overlaySystem (NULL),
 		  _overlay (NULL),
@@ -137,6 +139,7 @@ class OGREGame : public QGAMES::GameImplementation
 	virtual void initializeScreens ();
 	/** The equivalent but finishing the implementation. */
 	virtual void finalizeScreens ();
+	void finalize () override;
 
 	/** @ see parent. */
 	virtual void inEveryLoop ();
@@ -284,6 +287,8 @@ class OGREGame : public QGAMES::GameImplementation
 	protected:
 	/** The basic of anything in Ogree. */
 	Ogre::Root* _root;
+	bool _videoInitialized;
+	bool _screensInitialized;
 	/** The scene manager any game needs. 
 		A game could have many scxene managers but one is minimum. */
 	SceneManagers _sceneManagers;

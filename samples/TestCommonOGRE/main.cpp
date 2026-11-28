@@ -11,6 +11,11 @@
  *	Versions: 1.0 Initial
  */
 
+#if QGAMES_SDL_VERSION == 3
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL_main.h>
+#endif
+
 #include "TestCommonOGRE.hpp"
 #include <Windows.h>
 
@@ -18,6 +23,10 @@ using namespace TestOGRE;
 
 INT WINAPI WinMain (HINSTANCE hInst, HINSTANCE, LPSTR strCmdLine, INT)
 {
+#if QGAMES_SDL_VERSION == 3
+	SDL_SetMainReady ();
+#endif
+
 #ifdef NDEBUG
 	// In the release version, the resources are in a zip file
 	// This instruction reads them and store in temporaly files when needed!

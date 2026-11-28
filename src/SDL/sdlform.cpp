@@ -12,7 +12,8 @@ SDLForm::SDLForm (int id, const std::string& n, int nf, const std::string& s, in
 // ---
 SDLForm::~SDLForm ()
 {
-	SDL_DestroyTexture (_texture);
+	if (_texture != nullptr)
+		SDL_DestroyTexture (_texture);
 	_texture = NULL;
 }
 

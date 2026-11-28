@@ -1,11 +1,14 @@
 #include <SDL/sdlscreen.hpp>
 #include <SDL/sdlform.hpp>
-#include <SDL2_gfxPrimitives.h>
+#include <SDL/sdlgfx.hpp>
+#include <Common/game.hpp>
 #include <Common/rectangle.hpp>
 #include <Common/color.hpp>
 #include <Common/resourcesreader.hpp>
-#include <SDL_image.h>
-#include <iostream>
+#include <SDL/sdlimage.hpp>
+#include <cmath>
+#include <limits>
+#include <memory>
 
 // ---
 SDLZoommerOnScreen::SDLZoommerOnScreen (QGAMES::bdata v, int mW, int mH, 
@@ -20,14 +23,27 @@ SDLZoommerOnScreen::SDLZoommerOnScreen (QGAMES::bdata v, int mW, int mH,
 void SDLZoommerOnScreen::beforeDrawing ()
 {
 	if (useSoftware () && value () != 1.0f)
-		SDL_RenderSetScale (_render, (float) _status._value, (float) _status._value);
+	{
+		const float scale = static_cast <float> (_status._value);
+#if QGAMES_SDL_VERSION == 2
+		SDL_RenderSetScale (_render, scale, scale);
+#else
+		SDL_SetRenderScale (_render, scale, scale);
+#endif
+	}
 }
 
 // ---
 void SDLZoommerOnScreen::afterDrawing ()
 {
 	if (useSoftware () && value () != 1.0f)
+	{
+#if QGAMES_SDL_VERSION == 2
 		SDL_RenderSetScale (_render, 1.0f, 1.0f);
+#else
+		SDL_SetRenderScale (_render, 1.0f, 1.0f);
+#endif
+	}
 }
 
 // ---
@@ -38,64 +54,86 @@ SDLScreen::SDLBuffer::SDLBuffer (QGAMES::Screen* s, SDL_BlendMode bM, int w, int
 	_textureBuffer = 
 		SDL_CreateTexture (((SDLScreen*) _screen) -> _render, 
 			SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, _width, _height);
-	SDL_SetTextureBlendMode (_textureBuffer, bM);
+	if (_textureBuffer == nullptr)
+	{
+		SDL_Log ("Could not create render buffer: %s", SDL_GetError ());
+
+		return;
+	}
+
+#if QGAMES_SDL_VERSION == 2
+	const bool blendSet = SDL_SetTextureBlendMode (_textureBuffer, bM) == 0;
+#else
+	const bool blendSet = SDL_SetTextureBlendMode (_textureBuffer, bM);
+#endif
+	if (!blendSet)
+		SDL_Log ("Could not set render buffer blending: %s", SDL_GetError ());
+#if QGAMES_SDL_VERSION == 3
+	if (!SDL_SetTextureScaleMode (_textureBuffer, SDL_SCALEMODE_NEAREST))
+		SDL_Log ("Could not set render buffer filtering: %s", SDL_GetError ());
+#endif
 }
 
 // ---
 SDLScreen::SDLBuffer::~SDLBuffer ()
-{ 
-	// makes sure that before becoming destroyed, the render target is the default one and not this...
-	assert (SDL_GetRenderTarget (((SDLScreen*) _screen) -> _render) != _textureBuffer);
+{
+	if (_textureBuffer == nullptr)
+		return;
+
+	SDLScreen* screen = static_cast <SDLScreen*> (_screen);
+	if (SDL_GetRenderTarget (screen -> _render) == _textureBuffer &&
+		!screen -> setRenderTarget (nullptr))
+		return; // The renderer will release the texture.
 
 	SDL_DestroyTexture (_textureBuffer);
-	_textureBuffer = NULL;
 }
 
 // ---
 void SDLScreen::SDLBuffer::open ()
 {
-	SDL_Renderer* r = ((SDLScreen*) _screen) -> _render;
-
-	SDL_SetRenderTarget (r, _textureBuffer); // Everything drawn to the target...
-	SDL_RenderClear (r); // Get it clear first!
+	SDLScreen* screen = static_cast <SDLScreen*> (_screen);
+	if (_textureBuffer != nullptr && screen -> setRenderTarget (_textureBuffer))
+		SDL_RenderClear (screen -> _render);
 }
 
 // ---
 void SDLScreen::SDLBuffer::close ()
 {
-	SDL_SetRenderTarget (((SDLScreen*) _screen) -> _render, NULL); // Te render targets the default screen...
+	if (_textureBuffer != nullptr)
+		static_cast <SDLScreen*> (_screen) -> setRenderTarget (nullptr);
 }
 
 // ---
 void SDLScreen::SDLBuffer::moveToScreen (int x, int y)
 {
-	SDL_Renderer* r = ((SDLScreen*) _screen) -> _render;
-
-	SDL_Rect dst; dst.x = x; dst.y = y; dst.w = _width; dst.h = _height;
-	SDL_Rect org; org.x = org.y = 0; org.w = _width; org.h = _height;
-
-	SDL_Texture* cR = SDL_GetRenderTarget (r);
-	if (cR != NULL)
-		SDL_SetRenderTarget (r, NULL); // Everything drawn back to the screen...
-	SDL_RenderCopy (r, _textureBuffer, &org, &dst);
-	SDL_SetRenderTarget (r, cR); // The target goes back what is was previously...
+	copyToTarget (nullptr, x, y);
 }
 
 // ---
 void SDLScreen::SDLBuffer::moveToBuffer (QGAMES::Screen::Buffer* b, int x, int y)
 {
-	assert (dynamic_cast <SDLScreen::SDLBuffer*> (b));
+	SDLBuffer* buffer = dynamic_cast <SDLBuffer*> (b);
+	if (buffer != nullptr && buffer -> _screen == _screen && buffer -> _textureBuffer != nullptr)
+		copyToTarget (buffer -> _textureBuffer, x, y);
+}
 
-	SDL_Renderer* r = ((SDLScreen*) _screen) -> _render;
+// ---
+void SDLScreen::SDLBuffer::copyToTarget (SDL_Texture* target, int x, int y)
+{
+	if (_textureBuffer == nullptr || target == _textureBuffer)
+		return;
 
-	SDL_Rect dst; dst.x = x; dst.y = y; dst.w = _width; dst.h = _height;
-	SDL_Rect org; org.x = org.y = 0; org.w = _width; org.h = _height;
+	SDLScreen* screen = static_cast <SDLScreen*> (_screen);
+	SDL_Texture* previous = SDL_GetRenderTarget (screen -> _render);
+	if (target != previous && !screen -> setRenderTarget (target))
+		return;
 
-	SDL_Texture* tR =  (dynamic_cast <SDLScreen::SDLBuffer*> (b)) -> _textureBuffer;
-	SDL_Texture* cR = SDL_GetRenderTarget (r);
-	SDL_SetRenderTarget (r, tR); // Everything to the buffer...
-	SDL_RenderCopy (r, _textureBuffer, &org, &dst);
-	SDL_SetRenderTarget (r, cR); // The target goes back what is was previously...
+	const SDL_Rect source = { 0, 0, _width, _height };
+	const SDL_Rect destination = { x, y, _width, _height };
+	screen -> copyTexture (_textureBuffer, source, destination);
+
+	if (target != previous)
+		screen -> setRenderTarget (previous);
 }
 
 //---
@@ -107,14 +145,8 @@ SDLScreen::SDLScreen (const std::string& t, const QGAMES::Position& p, int w, in
 	  _scaleX (sX), _scaleY (sY),
 	  _fontsLoaded ()
 {
-	// Sets the window...
-	_window = SDL_CreateWindow (_title.c_str (), 
-		/*SDL_WINDOWPOS_CENTERED*/ _windowPositionX, /*SDL_WINDOWPOS_CENTERED*/ _windowPositionY, 
-		_visualWidth, _visualHeight, SDL_WINDOW_SHOWN);
-	assert (_window); // The window has to be created...
-	_render = SDL_CreateRenderer (_window, -1, 
-		SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
-	assert (_render); // The render has to be created...
+	if (!initializeWindow ())
+		return;
 
 	// Sets the camera, because none has been created before by default...
 	QGAMES::Camera* cm = new QGAMES::Camera (
@@ -126,53 +158,173 @@ SDLScreen::SDLScreen (const std::string& t, const QGAMES::Position& p, int w, in
 	setCurrentCamera (cm); // By default the camera is the current one...
 }
 
+// ---
+bool SDLScreen::initializeWindow ()
+{
+#if QGAMES_SDL_VERSION == 2
+	SDL_Window* createdWindow = SDL_CreateWindow (_title.c_str (),
+		_windowPositionX, _windowPositionY, _visualWidth, _visualHeight, SDL_WINDOW_HIDDEN);
+#else
+	SDL_Window* createdWindow = SDL_CreateWindow (_title.c_str (),
+		_visualWidth, _visualHeight, SDL_WINDOW_HIDDEN);
+#endif
+	std::unique_ptr <SDL_Window, decltype (&SDL_DestroyWindow)> window (createdWindow, SDL_DestroyWindow);
+	if (!window)
+		return (recordError ("SDL_CreateWindow", SDL_GetError ()));
+
+#if QGAMES_SDL_VERSION == 3
+	if (!SDL_SetWindowPosition (window.get (), _windowPositionX, _windowPositionY) ||
+		!SDL_SyncWindow (window.get ()))
+		return (recordError ("Setting the initial window position", SDL_GetError ()));
+
+	_initialDisplay = SDL_GetDisplayForWindow (window.get ());
+	float scale = SDL_GetWindowDisplayScale (window.get ());
+	if (!std::isfinite (scale) || scale <= 0.0f)
+	{
+		SDL_Log ("Could not determine the display scale: %s", SDL_GetError ());
+		scale = 1.0f;
+	}
+
+	const double width = std::round (static_cast <double> (_visualWidth) * scale);
+	const double height = std::round (static_cast <double> (_visualHeight) * scale);
+	const double maxSize = (std::numeric_limits <int>::max) ();
+	if (width < 1.0 || height < 1.0 || width > maxSize || height > maxSize)
+		return (recordError ("Scaling the window", "Invalid window dimensions"));
+
+	if (!SDL_SetWindowSize (window.get (), static_cast <int> (width), static_cast <int> (height)) ||
+		!SDL_SyncWindow (window.get ()))
+		return (recordError ("Setting the scaled window size", SDL_GetError ()));
+#endif
+
+#if QGAMES_SDL_VERSION == 2
+	SDL_Renderer* createdRenderer = SDL_CreateRenderer (window.get (), -1,
+		SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
+#else
+	SDL_Renderer* createdRenderer = SDL_CreateRenderer (window.get (), nullptr);
+#endif
+	std::unique_ptr <SDL_Renderer, decltype (&SDL_DestroyRenderer)> renderer (
+		createdRenderer, SDL_DestroyRenderer);
+	if (!renderer)
+		return (recordError ("SDL_CreateRenderer", SDL_GetError ()));
+
+#if QGAMES_SDL_VERSION == 3
+	if (!SDL_SetRenderVSync (renderer.get (), 1))
+		SDL_Log ("Could not enable VSync: %s", SDL_GetError ());
+
+	if (!SDL_SetRenderLogicalPresentation (renderer.get (), _visualWidth, _visualHeight,
+			SDL_LOGICAL_PRESENTATION_LETTERBOX))
+		return (recordError ("SDL_SetRenderLogicalPresentation", SDL_GetError ()));
+#endif
+
+	_window = window.release ();
+	_render = renderer.release ();
+
+	return (true);
+}
+
+// ---
+bool SDLScreen::recordError (const char* operation, const char* detail)
+{
+	_error = operation;
+	if (detail != nullptr && *detail != '\0')
+		_error += std::string (": ") + detail;
+	SDL_Log ("%s", _error.c_str ());
+
+	return (false);
+}
+
 //---
 SDLScreen::~SDLScreen ()
 {
-	SDL_DestroyRenderer (_render);
-	_render = NULL;
-	SDL_DestroyWindow (_window);
-	_window = NULL;
-
-	// Destroy the loaded fonts...
-	// Some times, the game finished first and TTF library finishes too
-	// So make no sense here to liberate the fonts!
 	if (TTF_WasInit ())
-		for (std::map <std::string, TTF_Font*>::const_iterator i = _fontsLoaded.begin ();
-				i != _fontsLoaded.end (); i++)
-			TTF_CloseFont ((*i).second);
+		for (const auto& entry : _fontsLoaded)
+			TTF_CloseFont (entry.second);
 	_fontsLoaded.clear ();
+
+	if (_render != nullptr)
+		SDL_DestroyRenderer (_render);
+	_render = nullptr;
+	if (_window != nullptr)
+		SDL_DestroyWindow (_window);
+	_window = nullptr;
 }
 
 // ---
 void SDLScreen::setIcon (QGAMES::Form* f)
 {
-	QGAMES::Sprite2D* sp = static_cast <QGAMES::Sprite2D*> (f);
-	if (!sp)
-		return; // It has to be something in 2D
+	if (!isInitialized ())
+		return;
 
-	// The form used has to be an sprite 2d...
-	// Otherwise the icon will not be drawn!
-	std::string s = sp -> source (); 
-	SDL_Surface* sfc = IMG_Load ((__RL (s)).c_str ());
-	SDL_SetWindowIcon (_window, sfc);
-	SDL_FreeSurface (sfc);
+	const QGAMES::Sprite2D* sprite = dynamic_cast <const QGAMES::Sprite2D*> (f);
+	if (sprite == nullptr)
+		return;
+
+	const std::string path = __RL (sprite -> source ());
+	SDLImageSurface surface (IMG_Load (path.c_str ()));
+	if (!surface)
+	{
+		SDL_Log ("Could not load window icon %s: %s", path.c_str (), SDL_GetError ());
+
+		return;
+	}
+
+#if QGAMES_SDL_VERSION == 2
+	SDL_SetWindowIcon (_window, surface.get ());
+#else
+	if (!SDL_SetWindowIcon (_window, surface.get ()))
+		SDL_Log ("Could not set window icon %s: %s", path.c_str (), SDL_GetError ());
+#endif
 }
 
 // ---
 void SDLScreen::windowAtPosition (int x, int y)
 {
-	 _windowPositionX = x; _windowPositionY = y;
+	if (!isInitialized ())
+		return;
+
+#if QGAMES_SDL_VERSION == 2
+	_windowPositionX = x; _windowPositionY = y;
 	SDL_SetWindowPosition (_window, x, y);
+#else
+	if (!SDL_SetWindowPosition (_window, x, y) || !SDL_SyncWindow (_window))
+	{
+		SDL_Log ("Could not position the window: %s", SDL_GetError ());
+
+		return;
+	}
+
+	if (!SDL_GetWindowPosition (_window, &_windowPositionX, &_windowPositionY))
+		SDL_Log ("Could not read the window position: %s", SDL_GetError ());
+	_initialDisplay = 0;
+#endif
 }
 
 // ---
 void SDLScreen::windowAtCenter ()
 {
+	if (!isInitialized ())
+		return;
+
+#if QGAMES_SDL_VERSION == 2
 	SDL_DisplayMode d;
 	SDL_GetCurrentDisplayMode (0, &d);
 	windowAtPosition (((int) ((float) d.w / _scaleX) - _visualWidth) >> 1, 
 		(int) ((int) ((float) d.h / _scaleY) - _visualHeight) >> 1);
+#else
+	SDL_DisplayID display = _showOnFirstPresent ? _initialDisplay : 0;
+	if (display == 0)
+		display = SDL_GetDisplayForWindow (_window);
+
+	if (display == 0)
+	{
+		SDL_Log ("Could not determine the window display: %s", SDL_GetError ());
+
+		return;
+	}
+
+	const int center = SDL_WINDOWPOS_CENTERED_DISPLAY (display);
+	windowAtPosition (center, center);
+#endif
 }
 
 //---
@@ -185,7 +337,28 @@ void SDLScreen::SDLTransaction::openFirst ()
 //---
 void SDLScreen::SDLTransaction::closeLast ()
 {
-	SDL_RenderPresent (((SDLScreen*) _screen) -> _render);
+	SDLScreen* screen = static_cast <SDLScreen*> (_screen);
+	if (screen -> _showOnFirstPresent)
+	{
+		SDL_ClearError ();
+#if QGAMES_SDL_VERSION == 2
+		SDL_ShowWindow (screen -> _window);
+		const bool shown = (SDL_GetWindowFlags (screen -> _window) & SDL_WINDOW_HIDDEN) == 0;
+#else
+		const bool shown = SDL_ShowWindow (screen -> _window);
+#endif
+		if (!shown)
+		{
+			screen -> recordError ("SDL_ShowWindow", SDL_GetError ());
+			QGAMES::Game::game () -> exitGame ();
+
+			return;
+		}
+
+		screen -> _showOnFirstPresent = false;
+	}
+
+	SDL_RenderPresent (screen -> _render);
 }
 
 //---
@@ -196,10 +369,13 @@ void SDLScreen::drawForm (int x, int y, QGAMES::Form* f, int px, int py, int w, 
 	srcRect.w = dstRect.w = w;
 	srcRect.h = dstRect.h = h;
 	dstRect.x = x; dstRect.y = y;
-	SDL_Texture* t =  (static_cast <SDLForm*> (f)) -> texture ();
+	SDL_Texture* t = (static_cast <SDLForm*> (f)) -> texture ();
+	if (t == nullptr)
+		return;
+
 	SDL_SetTextureBlendMode (t, SDL_BLENDMODE_BLEND);
 	SDL_SetTextureAlphaMod (t, a); // To fade out/in the image...
-	SDL_RenderCopy (_render, t, &srcRect, &dstRect);
+	copyTexture (t, srcRect, dstRect);
 }
 
 // ---
@@ -217,7 +393,12 @@ void SDLScreen::drawLine (int x1, int y1, int x2, int y2, const QGAMES::Color& c
 	if (t <= 1)
 	{
 		SDL_SetRenderDrawColor (_render, c.red (), c.green (), c.blue (), c.alpha ());
+#if QGAMES_SDL_VERSION == 2
 		SDL_RenderDrawLine (_render, x1, y1, x2, y2);
+#else
+		SDL_RenderLine (_render, static_cast <float> (x1), static_cast <float> (y1),
+			static_cast <float> (x2), static_cast <float> (y2));
+#endif
 	}
 	else 
 	{
@@ -293,27 +474,37 @@ void SDLScreen::drawTriangle (int x1, int y1, int x2, int y2, int x3, int y3, co
 // ---
 void SDLScreen::drawImage (int x, int y, const std::string& i, int a)
 {
-	SDL_Surface* surface = IMG_Load (i.c_str ());
-	#ifndef NDEBUG
+	SDLImageSurface surface (IMG_Load (i.c_str ()));
 	if (!surface)
-		std::cout << IMG_GetError () << std::endl;
-	#endif
+	{
+		SDL_Log ("Could not load image %s: %s", i.c_str (), SDL_GetError ());
 
-	if (!surface)
 		return;
-		
-	SDL_Texture* texture = SDL_CreateTextureFromSurface (_render, surface);
+	}
+
+	std::unique_ptr <SDL_Texture, decltype (&SDL_DestroyTexture)> texture (
+		SDL_CreateTextureFromSurface (_render, surface.get ()), SDL_DestroyTexture);
+	if (!texture)
+	{
+		SDL_Log ("Could not create texture for image %s: %s", i.c_str (), SDL_GetError ());
+
+		return;
+	}
+
+#if QGAMES_SDL_VERSION == 3
+	if (!SDL_SetTextureScaleMode (texture.get (), SDL_SCALEMODE_NEAREST))
+		SDL_Log ("Could not set filtering for image %s: %s", i.c_str (), SDL_GetError ());
+#endif
+
 	SDL_Rect srcRect, dstRect;
 	srcRect.x = 0; srcRect.y = 0;
 	srcRect.w = dstRect.w = surface -> w;
 	srcRect.h = dstRect.h = surface -> h;
 	dstRect.x = x; dstRect.y = y;
 
-	SDL_SetTextureBlendMode (texture, SDL_BLENDMODE_BLEND);
-	SDL_SetTextureAlphaMod (texture, a); // To fade out/in the image...
-	SDL_RenderCopy (_render, texture, &srcRect, &dstRect);
-	SDL_FreeSurface (surface);
-	SDL_DestroyTexture (texture);
+	SDL_SetTextureBlendMode (texture.get (), SDL_BLENDMODE_BLEND);
+	SDL_SetTextureAlphaMod (texture.get (), a); // To fade out/in the image...
+	copyTexture (texture.get (), srcRect, dstRect);
 }
 
 // ---
@@ -332,24 +523,45 @@ void SDLScreen::drawCircle (int x, int y, int a1, int a2, const QGAMES::Color& c
 void SDLScreen::drawText (int x, int y, const std::string& s,
 	const std::string& f, int w, int h, const QGAMES::Color& c, int lt, int ot)
 {
-	SDL_Color cl = { (Uint8) c.red (), (Uint8) c.green (), (Uint8) c.blue (), (Uint8) c.alpha () };
+	if (s.empty () || s.front () == '\0')
+		return;
 
-	// Gets the font if it has been already loaded...
-	// Or retrieve it!
-	TTF_Font* font = NULL;
-	std::map <std::string, TTF_Font*>::const_iterator i;
-	if ((i = _fontsLoaded.find (f)) != _fontsLoaded.end ())
-		font = (*i).second;
-	else
+	const SDL_Color cl = { (Uint8) c.red (), (Uint8) c.green (), (Uint8) c.blue (), (Uint8) c.alpha () };
+	const auto key = std::make_pair (f, w);
+	const auto cached = _fontsLoaded.find (key);
+	TTF_Font* font = (cached != _fontsLoaded.end ()) ? cached -> second : nullptr;
+	if (font == nullptr)
 	{
-		font = TTF_OpenFont (f.c_str (), w);
-		assert (font);
-		_fontsLoaded [f] = font;
+#if QGAMES_SDL_VERSION == 2
+		TTF_Font* opened = TTF_OpenFont (f.c_str (), w);
+#else
+		TTF_Font* opened = TTF_OpenFont (f.c_str (), static_cast <float> (w));
+#endif
+		std::unique_ptr <TTF_Font, decltype (&TTF_CloseFont)> ownedFont (opened, TTF_CloseFont);
+		if (!ownedFont)
+		{
+			SDL_Log ("Could not open font %s at size %d: %s", f.c_str (), w, SDL_GetError ());
+
+			return;
+		}
+
+		font = ownedFont.get ();
+		_fontsLoaded.emplace (key, font);
+		ownedFont.release ();
 	}
 
-	// It there is outline...
-	if (ot != 0)
+	if (TTF_GetFontOutline (font) != ot)
+	{
+#if QGAMES_SDL_VERSION == 2
 		TTF_SetFontOutline (font, ot);
+#else
+		if (!TTF_SetFontOutline (font, ot))
+		{
+			SDL_Log ("Could not set outline for font %s: %s", f.c_str (), SDL_GetError ());
+			return;
+		}
+#endif
+	}
 
 	// Sets the type of letter...
 	int lS = 0;
@@ -360,30 +572,86 @@ void SDLScreen::drawText (int x, int y, const std::string& s,
 	if (lt & QGAMES::Screen::_FONTUNDERLINE) lS |= TTF_STYLE_UNDERLINE;
 	TTF_SetFontStyle (font, lS);
 
-	// Now draw the text...
-	SDL_Surface* fontS = TTF_RenderText_Blended (font, s.c_str (), cl);
-	SDL_Texture* fontT = SDL_CreateTextureFromSurface (_render, fontS);
-	SDL_Rect srcRect, dstRect;
-	srcRect.x = 0; srcRect.y = 0;
-	srcRect.w = dstRect.w = fontS -> w;
-	srcRect.h = dstRect.h = fontS -> h;
-	dstRect.x = x; dstRect.y = y;
-	SDL_RenderCopy (_render, fontT, &srcRect, &dstRect);
+#if QGAMES_SDL_VERSION == 2
+	std::unique_ptr <SDL_Surface, decltype (&SDL_FreeSurface)> surface (
+		TTF_RenderText_Blended (font, s.c_str (), cl), SDL_FreeSurface);
+#else
+	// Keep the Latin-1 input contract of the SDL2 text path.
+	std::unique_ptr <char, decltype (&SDL_free)> utf8 (
+		SDL_iconv_string ("UTF-8", "ISO-8859-1", s.c_str (), s.size () + 1), SDL_free);
+	if (!utf8)
+	{
+		SDL_Log ("Could not convert text for font %s to UTF-8", f.c_str ());
 
-	SDL_FreeSurface (fontS);
-	SDL_DestroyTexture (fontT);
+		return;
+	}
+
+	std::unique_ptr <SDL_Surface, decltype (&SDL_DestroySurface)> surface (
+		TTF_RenderText_Blended (font, utf8.get (), 0, cl), SDL_DestroySurface);
+#endif
+	if (!surface)
+	{
+		SDL_Log ("Could not render text with font %s: %s", f.c_str (), SDL_GetError ());
+
+		return;
+	}
+
+	std::unique_ptr <SDL_Texture, decltype (&SDL_DestroyTexture)> texture (
+		SDL_CreateTextureFromSurface (_render, surface.get ()), SDL_DestroyTexture);
+	if (!texture)
+	{
+		SDL_Log ("Could not create text texture for font %s: %s", f.c_str (), SDL_GetError ());
+
+		return;
+	}
+
+	const SDL_Rect source = { 0, 0, surface -> w, surface -> h };
+	const SDL_Rect destination = { x, y, surface -> w, surface -> h };
+	copyTexture (texture.get (), source, destination);
 }
 
 // ---
 QGAMES::Screen::Buffer* SDLScreen::createBuffer (int tp, int w, int h)
 {
-	SDL_BlendMode		bM = SDL_BlendMode::SDL_BLENDMODE_NONE;
-	if (tp == 1)		bM = SDL_BlendMode::SDL_BLENDMODE_BLEND;
-	else if (tp == 2)	bM = SDL_BlendMode::SDL_BLENDMODE_ADD;
-	else if (tp == 3)	bM = SDL_BlendMode::SDL_BLENDMODE_MOD;
-	// ANy other type is none...
+	SDL_BlendMode bM = SDL_BLENDMODE_NONE;
+	if (tp == Buffer::_PUREBLENDMODE)
+		bM = SDL_BLENDMODE_BLEND;
+	else if (tp == Buffer::_ADDBLENDMODE)
+		bM = SDL_BLENDMODE_ADD;
+	else if (tp == Buffer::_MODBLENDMODE)
+		bM = SDL_BLENDMODE_MOD;
 
 	return (new SDLBuffer (this, bM, w, h));
+}
+
+// ---
+void SDLScreen::copyTexture (SDL_Texture* texture, const SDL_Rect& source, const SDL_Rect& destination)
+{
+#if QGAMES_SDL_VERSION == 2
+	const bool copied = SDL_RenderCopy (_render, texture, &source, &destination) == 0;
+#else
+	const SDL_FRect src = { static_cast <float> (source.x), static_cast <float> (source.y),
+		static_cast <float> (source.w), static_cast <float> (source.h) };
+	const SDL_FRect dst = { static_cast <float> (destination.x), static_cast <float> (destination.y),
+		static_cast <float> (destination.w), static_cast <float> (destination.h) };
+	const bool copied = SDL_RenderTexture (_render, texture, &src, &dst);
+#endif
+	if (!copied)
+		SDL_Log ("Could not copy texture: %s", SDL_GetError ());
+}
+
+// ---
+bool SDLScreen::setRenderTarget (SDL_Texture* target)
+{
+#if QGAMES_SDL_VERSION == 2
+	const bool changed = SDL_SetRenderTarget (_render, target) == 0;
+#else
+	const bool changed = SDL_SetRenderTarget (_render, target);
+#endif
+	if (!changed)
+		SDL_Log ("Could not change render target: %s", SDL_GetError ());
+
+	return (changed);
 }
 
 // ---

@@ -765,6 +765,10 @@ namespace QGAMES
 				const MapOfCameras& cms = MapOfCameras ());
 		virtual ~Screen (); // By default it destroyes the cameras...and the ToFixScreen method.
 
+		/** Whether the screen's backend resources are ready to use. */
+		virtual bool isInitialized () const
+							{ return (true); }
+
 		// Managing the main attributes of the screen...
 		const std::string& title () const
 							{ return (_title); }

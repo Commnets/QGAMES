@@ -15,7 +15,7 @@
 #ifndef __QGAMES_SDLFORM__
 #define __QGAMES_SDLFORM__
 
-#include <SDL.h>
+#include <SDL/sdlcore.hpp>
 #include <Common/form.hpp>
 
 /** SDL is only useful in 2D worlds.
@@ -27,6 +27,7 @@ class SDLForm : public QGAMES::Sprite2D
 		QGAMES::Sprite2DFormData* fD, SDL_Texture* t);
 	virtual ~SDLForm ();
 
+	/** Returns the sprite texture, or nullptr if its image could not be loaded. */
 	SDL_Texture* texture ()
 							{ return (_texture); }
 

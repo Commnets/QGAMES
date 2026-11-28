@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <!-- Projects opt in with semicolon-separated QGamesSDLHeaders and QGamesSDLLink lists.
+       Components: Core, Image, Mixer, Ttf, Gfx. Main is a link-only component for SDL2. -->
+  <PropertyGroup Condition="'$(QGamesSDLVersion)' == '2'">
+    <QGamesSDLEnvironmentPrefix>SDL</QGamesSDLEnvironmentPrefix>
+    <QGamesSDLCoreRoot>$(SDL_HOME)</QGamesSDLCoreRoot>
+    <QGamesSDLImageRoot>$(SDLIMAGE_HOME)</QGamesSDLImageRoot>
+    <QGamesSDLMixerRoot>$(SDLMIXER_HOME)</QGamesSDLMixerRoot>
+    <QGamesSDLTtfRoot>$(SDLTTF_HOME)</QGamesSDLTtfRoot>
+    <QGamesSDLGfxRoot>$(SDLGFX_HOME)</QGamesSDLGfxRoot>
+    <QGamesSDLDebugSuffix Condition="'$(Configuration)' == 'Debug'">D</QGamesSDLDebugSuffix>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(QGamesSDLVersion)' == '3'">
+    <QGamesSDLEnvironmentPrefix>SDL3</QGamesSDLEnvironmentPrefix>
+    <QGamesSDLCoreRoot>$(SDL3_HOME)</QGamesSDLCoreRoot>
+    <QGamesSDLImageRoot>$(SDL3IMAGE_HOME)</QGamesSDLImageRoot>
+    <QGamesSDLMixerRoot>$(SDL3MIXER_HOME)</QGamesSDLMixerRoot>
+    <QGamesSDLTtfRoot>$(SDL3TTF_HOME)</QGamesSDLTtfRoot>
+    <QGamesSDLGfxRoot>$(SDL3GFX_HOME)</QGamesSDLGfxRoot>
+    <QGamesSDLExtensionIncludeSubdir>\include</QGamesSDLExtensionIncludeSubdir>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(QGamesSDLVersion)' == '2' Or '$(QGamesSDLVersion)' == '3'">
+    <QGamesSDLLibraryStem>SDL$(QGamesSDLVersion)</QGamesSDLLibraryStem>
+    <QGamesSDLVisualCLibSubdir>VisualC\$(Platform)\$(Configuration)</QGamesSDLVisualCLibSubdir>
+
+    <QGamesSDLCoreIncludeDir>$(QGamesSDLCoreRoot)\include</QGamesSDLCoreIncludeDir>
+    <QGamesSDLImageIncludeDir>$(QGamesSDLImageRoot)$(QGamesSDLExtensionIncludeSubdir)</QGamesSDLImageIncludeDir>
+    <QGamesSDLMixerIncludeDir>$(QGamesSDLMixerRoot)$(QGamesSDLExtensionIncludeSubdir)</QGamesSDLMixerIncludeDir>
+    <QGamesSDLTtfIncludeDir>$(QGamesSDLTtfRoot)$(QGamesSDLExtensionIncludeSubdir)</QGamesSDLTtfIncludeDir>
+    <QGamesSDLGfxIncludeDir>$(QGamesSDLGfxRoot)</QGamesSDLGfxIncludeDir>
+
+    <QGamesSDLCoreLibraryDir>$(QGamesSDLCoreRoot)\$(QGamesSDLVisualCLibSubdir)</QGamesSDLCoreLibraryDir>
+    <QGamesSDLCoreLibrary>$(QGamesSDLLibraryStem)$(QGamesSDLDebugSuffix).lib</QGamesSDLCoreLibrary>
+    <QGamesSDLImageLibraryDir>$(QGamesSDLImageRoot)\$(QGamesSDLVisualCLibSubdir)</QGamesSDLImageLibraryDir>
+    <QGamesSDLImageLibrary>$(QGamesSDLLibraryStem)_image$(QGamesSDLDebugSuffix).lib</QGamesSDLImageLibrary>
+    <QGamesSDLMixerLibraryDir>$(QGamesSDLMixerRoot)\$(QGamesSDLVisualCLibSubdir)</QGamesSDLMixerLibraryDir>
+    <QGamesSDLMixerLibrary>$(QGamesSDLLibraryStem)_mixer$(QGamesSDLDebugSuffix).lib</QGamesSDLMixerLibrary>
+    <QGamesSDLTtfLibraryDir>$(QGamesSDLTtfRoot)\$(QGamesSDLVisualCLibSubdir)</QGamesSDLTtfLibraryDir>
+    <QGamesSDLTtfLibrary>$(QGamesSDLLibraryStem)_ttf$(QGamesSDLDebugSuffix).lib</QGamesSDLTtfLibrary>
+    <QGamesSDLGfxLibraryDir>$(QGamesSDLGfxRoot)\$(Platform)\$(Configuration)</QGamesSDLGfxLibraryDir>
+    <QGamesSDLGfxLibrary>$(QGamesSDLLibraryStem)_gfx$(QGamesSDLDebugSuffix).lib</QGamesSDLGfxLibrary>
+
+    <QGamesSDLIncludeDirectories Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Core;'))">$(QGamesSDLIncludeDirectories)$(QGamesSDLCoreIncludeDir);</QGamesSDLIncludeDirectories>
+    <QGamesSDLIncludeDirectories Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Image;'))">$(QGamesSDLIncludeDirectories)$(QGamesSDLImageIncludeDir);</QGamesSDLIncludeDirectories>
+    <QGamesSDLIncludeDirectories Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Mixer;'))">$(QGamesSDLIncludeDirectories)$(QGamesSDLMixerIncludeDir);</QGamesSDLIncludeDirectories>
+    <QGamesSDLIncludeDirectories Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Ttf;'))">$(QGamesSDLIncludeDirectories)$(QGamesSDLTtfIncludeDir);</QGamesSDLIncludeDirectories>
+    <QGamesSDLIncludeDirectories Condition="$([System.String]::Copy(';$(QGamesSDLHeaders);').Contains(';Gfx;'))">$(QGamesSDLIncludeDirectories)$(QGamesSDLGfxIncludeDir);</QGamesSDLIncludeDirectories>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(QGamesSDLVersion)' == '2' Or '$(QGamesSDLVersion)' == '3'">
+    <QGamesSDLMainLibrary Condition="'$(QGamesSDLVersion)' == '2' And $([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Main;'))">SDL2main$(QGamesSDLDebugSuffix).lib</QGamesSDLMainLibrary>
+    <QGamesSDLLibraryDirectories Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Core;')) Or '$(QGamesSDLMainLibrary)' != ''">$(QGamesSDLLibraryDirectories)$(QGamesSDLCoreLibraryDir);</QGamesSDLLibraryDirectories>
+    <QGamesSDLAdditionalDependencies Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Core;'))">$(QGamesSDLAdditionalDependencies)$(QGamesSDLCoreLibrary);</QGamesSDLAdditionalDependencies>
+
+    <QGamesSDLLibraryDirectories Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Image;'))">$(QGamesSDLLibraryDirectories)$(QGamesSDLImageLibraryDir);</QGamesSDLLibraryDirectories>
+    <QGamesSDLAdditionalDependencies Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Image;'))">$(QGamesSDLAdditionalDependencies)$(QGamesSDLImageLibrary);</QGamesSDLAdditionalDependencies>
+
+    <QGamesSDLLibraryDirectories Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Mixer;'))">$(QGamesSDLLibraryDirectories)$(QGamesSDLMixerLibraryDir);</QGamesSDLLibraryDirectories>
+    <QGamesSDLAdditionalDependencies Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Mixer;'))">$(QGamesSDLAdditionalDependencies)$(QGamesSDLMixerLibrary);</QGamesSDLAdditionalDependencies>
+
+    <QGamesSDLLibraryDirectories Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Ttf;'))">$(QGamesSDLLibraryDirectories)$(QGamesSDLTtfLibraryDir);</QGamesSDLLibraryDirectories>
+    <QGamesSDLAdditionalDependencies Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Ttf;'))">$(QGamesSDLAdditionalDependencies)$(QGamesSDLTtfLibrary);</QGamesSDLAdditionalDependencies>
+
+    <QGamesSDLLibraryDirectories Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Gfx;'))">$(QGamesSDLLibraryDirectories)$(QGamesSDLGfxLibraryDir);</QGamesSDLLibraryDirectories>
+    <QGamesSDLAdditionalDependencies Condition="$([System.String]::Copy(';$(QGamesSDLLink);').Contains(';Gfx;'))">$(QGamesSDLAdditionalDependencies)$(QGamesSDLGfxLibrary);</QGamesSDLAdditionalDependencies>
+    <QGamesSDLAdditionalDependencies Condition="'$(QGamesSDLMainLibrary)' != ''">$(QGamesSDLAdditionalDependencies)$(QGamesSDLMainLibrary);</QGamesSDLAdditionalDependencies>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(QGamesSDLIncludeDirectories)' != ''">
+    <ClCompile>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(QGamesSDLIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(QGamesSDLAdditionalDependencies)' != ''">
+    <Link>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(QGamesSDLLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>%(AdditionalDependencies);$(QGamesSDLAdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+</Project>

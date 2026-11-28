@@ -16,6 +16,7 @@
 #include <RTShaderSystem/OgreRTShaderSystem.h>
 #include <OgreHeaderSuffix.h>
 #include <assert.h>
+#include <cstdlib>
 
 // ---
 OGREGame::~OGREGame ()
@@ -39,6 +40,9 @@ OGREGame::~OGREGame ()
 	// When the root is deleted the scene managers created behind are also deleted too...
 	delete (_root);
 	_root = NULL;
+
+	if (_videoInitialized)
+		SDL_QuitSubSystem (SDL_INIT_VIDEO);
 }
 
 // ---
@@ -107,13 +111,31 @@ bool OGREGame::initialize ()
 	// ..and stored where the runtime file is.
 	// Be sure the information exists there!
 	if (!_root -> restoreConfig ())
+	{
+		delete (_root);
+		_root = nullptr;
 		return (false);
+	}
+
 	// In this case, there is no any configuration dialog to show
 	// The configuration data file has to exist previously
 	// So the instalation of an ogre game is critical!
 
 	// Initialize the root to avoid the autocreattion of a window...
 	_root -> initialise (false);
+
+#if QGAMES_SDL_VERSION == 2
+	_videoInitialized = (SDL_InitSubSystem (SDL_INIT_VIDEO) == 0);
+#else
+	_videoInitialized = SDL_InitSubSystem (SDL_INIT_VIDEO);
+#endif
+	if (!_videoInitialized)
+	{
+		SDL_Log ("SDL_InitSubSystem (video): %s", SDL_GetError ());
+		delete (_root);
+		_root = nullptr;
+		return (false);
+	}
 
 	return (true);
 }
@@ -126,6 +148,7 @@ QGAMES::FormBuilder* OGREGame::createFormBuilder ()
 		QGAMES::fileWithoutExtension (fN) + 
 		std::string ("2D.") + // This is the default extension for 2D...
 		QGAMES::fileExtension (fN);
+
 	return (new OGREFormBuilder (fN, fN2D));
 }
 
@@ -151,16 +174,23 @@ QGAMES::Screen* OGREGame::createScreen (const std::string& t, const QGAMES::Posi
 	// This is just only because a bug in SDL version
 	// They say they will solve it in further versions...we will see!!
 	// This happens when the version of the sdl linked to is less than 2.0.20!
-	SDL_version v; SDL_GetVersion (&v);
-	bool scl = SDL_VERSIONNUM (v.major, v.minor, v.patch) < SDL_VERSIONNUM (2, 0, 20);
-	float sX = scl ? (float) std::atof (game () -> parameter (__GAME_XSCALE__).c_str ()) : 1.0f;
-	float sY = scl ? (float) std::atof (game () -> parameter (__GAME_YSCALE__).c_str ()) : 1.0f;
+#if QGAMES_SDL_VERSION == 2
+	SDL_version v;
+	SDL_GetVersion (&v);
+	const bool scl = SDL_VERSIONNUM (v.major, v.minor, v.patch) < SDL_VERSIONNUM (2, 0, 20);
+	const float sX = scl ? (float) std::atof (game () -> parameter (__GAME_XSCALE__).c_str ()) : 1.0f;
+	const float sY = scl ? (float) std::atof (game () -> parameter (__GAME_YSCALE__).c_str ()) : 1.0f;
+#else
+	const float sX = 1.0f;
+	const float sY = 1.0f;
+#endif
 
 	// Every new screen has to be created after the root of the system
 	// and the camera managers. Otherwise the system will crash!
 	// The root is created when the game is initialized!
-	QGAMES::Screen* scr = new OGREScreen (root (), t, pos, w, h, pX, pY, sX, sY);
-	_screens [t] = scr;
+	QGAMES::Screen* scr = new OGREScreen (root (), t, pos, w, h, pX, pY, sX, sY, _screens.empty ());
+	if (scr -> isInitialized ())
+		_screens [t] = scr;
 
 	// The screen is returned!
 	return (scr);
@@ -270,6 +300,20 @@ void OGREGame::initializeScreens ()
 	}
 
 	installResources ();
+	_screensInitialized = true;
+}
+
+// ---
+void OGREGame::finalize ()
+{
+	_screens.clear ();
+	if (!_screensInitialized && _videoInitialized)
+	{
+		delete (_root);
+		_root = nullptr;
+		SDL_QuitSubSystem (SDL_INIT_VIDEO);
+		_videoInitialized = false;
+	}
 }
 
 // ---

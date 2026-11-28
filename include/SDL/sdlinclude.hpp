@@ -15,6 +15,9 @@
 #define __QGAMES_SDLINCLUDE__
 
 #include <SDL/sdldefinitions.hpp>
+#include <SDL/sdlcore.hpp>
+#include <SDL/sdlgfx.hpp>
+#include <SDL/sdlmixer.hpp>
 #include <SDL/sdlform.hpp>
 #include <SDL/sdlformbuilder.hpp>
 #include <SDL/sdlgame.hpp>

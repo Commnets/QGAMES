@@ -72,9 +72,12 @@ class OGREInputHandler : public SDLInputHandler
 							{ return (_handler); }
 
 	/** To treat the sdl events. */
-	void OGREInputHandler::treatEvent (SDL_Event& evnt);
+	void treatEvent (SDL_Event& evnt);
 
 	private:
+	/** Converts client-window coordinates to the OGRE screen's logical size. */
+	void mapMouseCoordinates (SDL_Window* window, float& x, float& y) const override;
+
 	// Implementation
 	/** A reference to the root of the system. */
 	Ogre::Root* _root;

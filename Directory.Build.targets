@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <Import Project="$(MSBuildThisFileDirectory)build\SDL.props" Condition="'$(MSBuildProjectExtension)' == '.vcxproj'" />
+  <Import Project="$(MSBuildThisFileDirectory)build\SDLValidation.targets" Condition="'$(MSBuildProjectExtension)' == '.vcxproj'" />
+
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectExtension)' == '.vcxproj'">
+    <ClCompile>
+      <PreprocessorDefinitions>QGAMES_SDL_VERSION=$(QGamesSDLVersion);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+</Project>
