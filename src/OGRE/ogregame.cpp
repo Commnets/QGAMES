@@ -10,6 +10,8 @@
 #include <OgreHeaderPrefix.h>
 #include <OgreString.h>
 #include <OgreConfigFile.h>
+#include <OgreFileSystemLayer.h>
+#include <OgreResourceGroupManager.h>
 #include <OgreResourceManager.h>
 #include <OgreOverlayManager.h>
 #include <OgrePlugin.h>
@@ -218,6 +220,14 @@ void OGREGame::initializeScreens ()
 	// The default method creates the single scene manager with the name __OGREMAINSCENEMANAGERID__!
 	_sceneManagers = createSceneManagers (); // Normal thing is having just one!
 
+#ifdef OGRE_BUILD_COMPONENT_RTSHADERSYSTEM
+	// Register each scene manager before RTSS validates its materials.
+	if (_shaderGenerator != NULL)
+		for (OGREGame::SceneManagers::const_iterator i = _sceneManagers.begin ();
+				i != _sceneManagers.end (); i++)
+			_shaderGenerator -> addSceneManager ((*i).second);
+#endif
+
 	// Creates the overlay system, and adds it to all the scene managers...
 	// If there was different things to be painted per scene manager, 
 	// it would have to be know at render queue listener level...
@@ -338,9 +348,13 @@ void OGREGame::finalizeScreens ()
 		delete _materialMgrListener; _materialMgrListener = NULL;
 	}
 
-	// Destroy RTShader system.
+	// Unregister the scene managers before destroying RTShaderSystem.
 	if (_shaderGenerator != NULL)
 	{
+		for (OGREGame::SceneManagers::const_iterator i = _sceneManagers.begin ();
+				i != _sceneManagers.end (); i++)
+			_shaderGenerator -> removeSceneManager ((*i).second);
+
 		Ogre::RTShader::ShaderGenerator::destroy ();
 		_shaderGenerator = NULL;
 	}
@@ -428,42 +442,33 @@ void OGREGame::whenUpdatePositions (QGAMES::Element* elmnt)
 // ---
 OGREGame::SceneManagers OGREGame::createSceneManagers ()
 {
-	// Just only one by default...
-	// The type of scene created is generic
-	// The plugin used is by default: Plugin_BSPSceneManager (So, it should be loaded when init: @see plugin.cfg)
 	OGREGame::SceneManagers scnMng;
-	scnMng [__OGREMAINSCENEMANAGERID__] = 
-		_root -> createSceneManager 
-			(Ogre::DefaultSceneManagerFactory::FACTORY_TYPE_NAME, __OGREMAINSCENEMANAGERID__);
+	scnMng [__OGREMAINSCENEMANAGERID__] =
+		_root -> createSceneManager (Ogre::SMT_DEFAULT, __OGREMAINSCENEMANAGERID__);
 	return (scnMng);
 }
 
 // ---
-QGAMES::MapOfCameras OGREGame::createCameraManagersFor (const std::string& name, 
+QGAMES::MapOfCameras OGREGame::createCameraManagersFor (const std::string& name,
 	Ogre::SceneManager* scnMng)
 {
 	QGAMES::MapOfCameras result;
 
-	// Creates the camera
-	// The camera has the same name of the scene manager that it follows...
 	Ogre::Camera* cm = scnMng -> createCamera (name);
-
-	// The initial position of the camera is 0
-	cm -> setPosition (Ogre::Vector3 (0, 0, 0));
-	// Look back along -Z (as default)
-	cm -> lookAt (Ogre::Vector3 (0, 0, 100));
-	// Closer than 5 pixels doesn't draw anything...
+	Ogre::SceneNode* cameraNode = scnMng -> getRootSceneNode () -> createChildSceneNode ();
+	cameraNode -> attachObject (cm);
+	cameraNode -> setPosition (Ogre::Vector3::ZERO);
+	cameraNode -> setFixedYawAxis (true, Ogre::Vector3::UNIT_Y);
+	cameraNode -> lookAt (Ogre::Vector3 (0, 0, 100),
+		Ogre::Node::TS_WORLD, Ogre::Vector3::NEGATIVE_UNIT_Z);
 	cm -> setNearClipDistance (5);
 
-	// Adds the camera just created...
-	// The name is something composed by the name of the scene manager 
-	// and the name of the camera itself, separated by colon.
+	// The camera ID combines the scene manager ID and the main camera ID.
 	std::string nCM = name + std::string (":") + std::string (__OGREMAINCAMERAID__);
 	result [nCM] = new OGREFreeMovementCamera (nCM, cm);
-	result [nCM] -> setExternalLink (new OGRECameraWrapper (cm)); // Links the external camera to be actualized...
+	result [nCM] -> setExternalLink (new OGRECameraWrapper (cm));
 
-	// ..and returns the result...
-	return (result);   
+	return (result);
 }
 
 // ---
@@ -484,120 +489,18 @@ Ogre::Viewport* OGREGame::createViewportForCameraInWindow (const std::string& n,
 // ---
 void OGREGame::loadResources ()
 {
-	// Gets the configuration filenames for resources used by ogree 3d engine
-	// The name of the resource file is stored in a variable of the conf file.
-	Ogre::String resourcesCfgFile = 
+	const Ogre::String resourcesCfgFile =
 		game () -> parameter (std::string (__OGRERESOURCESFILEVARIABLE__));
-	Ogre::ConfigFile cfg; cfg.load (resourcesCfgFile);
+	Ogre::ConfigFile cfg;
+	cfg.load (resourcesCfgFile);
 
-	// Now go through all sections & settings in the file
-	// adding the resources into the resource manager...
-	Ogre::ConfigFile::SettingsBySection_ sbs = cfg.getSettingsBySection ();
-	for (Ogre::ConfigFile::SettingsBySection_::const_iterator i = sbs.begin (); i != sbs.end (); i++)
-	{
-		Ogre::String secName = (*i).first;
-		Ogre::ConfigFile::SettingsMultiMap settings = (*i).second;
-		Ogre::ConfigFile::SettingsMultiMap::iterator j;
-		Ogre::String typeName, archName;
-		for (j = settings.begin (); j != settings.end (); j++)
-		{
-			typeName = (*j).first;
-			archName = (*j).second;
-#if OGRE_PLATFORM == OGRE_PLATFORM_APPLE
-			// OS X does not set the working directory relative to the app.
-			// In order to make things portable on OS X we need to provide
-			// the loading with it's own bundle path location.
-			if (!Ogre::StringUtil::startsWith (archName, "/", false)) // only adjust relative directories
-				archName = Ogre::String (Ogre::macBundlePath () + "/" + archName);
-#endif
-			Ogre::ResourceGroupManager::getSingleton ().
-				addResourceLocation (archName, typeName, secName);
-			// Store them in the resoures manager...
-		}
-	}
-
-	// Adds a couple of things in the GENERAL block...
-	Ogre::String secName = Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME;
-	const Ogre::ResourceGroupManager::LocationList genLocs = 
-		Ogre::ResourceGroupManager::getSingleton ().getResourceLocationList (secName);
-	assert (!genLocs.empty ()); // It has to be...
-	Ogre::String archName = genLocs.front ().archive -> getName ();
-#if OGRE_PLATFORM == OGRE_PLATFORM_APPLE
-	arch = Ogre::FileSystemLayer::resolveBundlePath("Contents/Resources/Media");
-#else
-	archName = Ogre::StringUtil::replaceAll(archName, "Media/../../Tests/Media", "");
-	archName = Ogre::StringUtil::replaceAll(archName, "media/../../Tests/Media", "");
-#endif
-	Ogre::String typeName = genLocs.front ().archive -> getType ();
-
-	// Special use for CG Plugin?
-	bool hasCgPlugin = false;
-	const Ogre::Root::PluginInstanceList& plugins = _root -> getInstalledPlugins ();
-	for (size_t i = 0; i < plugins.size () && !hasCgPlugin; i++)
-		if (plugins [i] -> getName () == "Cg Program Manager")
-			hasCgPlugin = true;
-	bool use_HLSL_Cg_shared = hasCgPlugin || Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("hlsl");
-
-	// Locations for shadder languages...
-	if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("glsles"))
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(archName + "/materials/programs/GLSLES", typeName, secName);
-	else 
-	if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("glsl"))
-	{
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(archName + "/materials/programs/GLSL120", typeName, secName);
-		if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("glsl150"))
-			Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-				(archName + "/materials/programs/GLSL150", typeName, secName);
-		else
-		if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("glsl400"))
-			Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-				(archName + "/materials/programs/GLSL400", typeName, secName);
-		else
-			Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-				(archName + "/materials/programs/GLSL", typeName, secName);
-	}
-	else 
-	if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("hlsl"))
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation
-			(archName + "/materials/programs/HLSL", typeName, secName);
-
-	if (hasCgPlugin)
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation
-			(archName + "/materials/programs/Cg", typeName, secName);
-	if (use_HLSL_Cg_shared)
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(archName + "/materials/programs/HLSL_Cg", typeName, secName);
-
-#ifdef OGRE_BUILD_COMPONENT_RTSHADERSYSTEM
-	_RTShaderLibPath = archName + "/RTShaderLib";
-	Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-		(_RTShaderLibPath + "/materials", typeName, secName);
-
-	if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("glsles"))
-	{
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(_RTShaderLibPath + "/GLSL", typeName, secName);
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(_RTShaderLibPath + "/GLSLES", typeName, secName);
-	}
-	else
-	if(Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("glsl"))
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(_RTShaderLibPath + "/GLSL", typeName, secName);
-	else 
-	if (Ogre::GpuProgramManager::getSingleton ().isSyntaxSupported ("hlsl"))
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(_RTShaderLibPath + "/HLSL", typeName, secName);
-
-	if (hasCgPlugin)
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation 
-			(_RTShaderLibPath + "/Cg", typeName, secName);
-	if (use_HLSL_Cg_shared)
-		Ogre::ResourceGroupManager::getSingleton ().addResourceLocation
-			(_RTShaderLibPath + "/HLSL_Cg", typeName, secName);
-#endif
+	Ogre::ResourceGroupManager& resourceManager = Ogre::ResourceGroupManager::getSingleton ();
+	const Ogre::ConfigFile::SettingsBySection_& sections = cfg.getSettingsBySection ();
+	for (const auto& section : sections)
+		for (const auto& location : section.second)
+			resourceManager.addResourceLocation (
+				Ogre::FileSystemLayer::resolveBundlePath (location.second),
+				location.first, section.first);
 }
 
 // ---

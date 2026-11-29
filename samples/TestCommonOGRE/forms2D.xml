@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!-- This file should be included in your own -->
+<Forms>
+
+	<!-- -->
+	<!-- Icons for the game -->
+	<Form id="70000" name="GameLogoLittle" file="forms/CommnetsIconLittle.png" width="32" height="32" 
+            fSpacing="0" fMargin="0" fWidth="32" fHeight="32" aColor="255" nFrames="1"/>
+	<Form id="70001" name="CommnetsLogo" file="forms/Commnets.png" width="100" height="34" 
+            fSpacing="0" fMargin="0" fWidth="100" fHeight="34" aColor="255" nFrames="1"/>
+
+</Forms>

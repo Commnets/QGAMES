@@ -22,32 +22,27 @@
 #include <OgreHeaderSuffix.h>
 #include <limits>
 
-/** Wrapper for managging the internal camera of ogre. */
+/** Links a QGAMES camera to an OGRE camera.
+	The OGRE camera must be attached to a dedicated scene node.
+	The wrapper does not own the camera or its node. */
 class OGRECameraWrapper : public QGAMES::Camera::ExternalLink
 {
 	public:
 	OGRECameraWrapper (Ogre::Camera* oC)
 		: _ogreCamera (oC)
-						{ }
-	// The wrapper doesn own the ogre camera...
-	// So it is not deleted. No destructor needed!
+							{ }
 
-	// Managing the camera connected...
-	/** Swaps the camera on our camera man for another camera. */
+	/** Replaces the linked camera with one attached to its own scene node. */
 	virtual void setCamera (Ogre::Camera* cam)
 							{ _ogreCamera = cam; }
 	virtual Ogre::Camera* getCamera ()
 							{ return (_ogreCamera); }
 
 	/** @see parent. */
-	virtual void setPosition (const QGAMES::Position& pos)
-							{ _ogreCamera -> setPosition (Ogre::Vector3 
-								(Ogre::Real (pos.posX ()), Ogre::Real (pos.posY ()), Ogre::Real (pos.posZ ()))); }
-	virtual void setOrientation (const QGAMES::Vector& or, const QGAMES::Vector& hv)
-							{ _ogreCamera -> setDirection (Ogre::Vector3
-								(Ogre::Real (or.posX ()), Ogre::Real (or.posY ()), Ogre::Real (or.posZ ()))); }
+	virtual void setPosition (const QGAMES::Position& pos);
+	virtual void setOrientation (const QGAMES::Vector& orientation, const QGAMES::Vector& hv);
 
-protected:
+	protected:
 	Ogre::Camera* _ogreCamera;
 };
 

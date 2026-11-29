@@ -43,6 +43,9 @@
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
     <OutDir>..\..\exe\</OutDir>
@@ -63,12 +66,12 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(OGRE_HOMEII)\include;$(OGRE_HOMEII)\include\OGRE;$(OGRE_HOMEII)\include\OGRE\Overlay;$(OGRE_HOMEII)\include\OGRE\Bites;$(OGRE_HOMEII)\include\OGRE\RTShaderSystem</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(OGRE_HOME)\include;$(OGRE_HOME)\include\OGRE;$(OGRE_HOME)\include\OGRE\Overlay;$(OGRE_HOME)\include\OGRE\Bites;$(OGRE_HOME)\include\OGRE\RTShaderSystem</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOMEII)\lib;$(FMOD_HOME)\api\core\lib\x86</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOME)\lib;$(FMOD_HOME)\api\core\lib\x86</AdditionalLibraryDirectories>
       <AdditionalDependencies>OgreMain_d.lib;OgreOverlay_d.lib;OgreBites_d.lib;OgreRTShaderSystem_d.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
@@ -83,14 +86,14 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>$(OGRE_HOMEII)\include;$(OGRE_HOMEII)\include\OGRE;$(OGRE_HOMEII)\include\OGRE\Overlay;$(OGRE_HOMEII)\include\OGRE\Bites;$(OGRE_HOMEII)\include\OGRE\RTShaderSystem</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(OGRE_HOME)\include;$(OGRE_HOME)\include\OGRE;$(OGRE_HOME)\include\OGRE\Overlay;$(OGRE_HOME)\include\OGRE\Bites;$(OGRE_HOME)\include\OGRE\RTShaderSystem</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>false</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOMEII)\lib;$(FMOD_HOME)\api\core\lib\x86</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>..\..\lib;$(OGRE_HOME)\lib;$(FMOD_HOME)\api\core\lib\x86</AdditionalLibraryDirectories>
       <AdditionalDependencies>OgreMain.lib;OgreOverlay.lib;OgreBites.lib;OgreRTShaderSystem.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>

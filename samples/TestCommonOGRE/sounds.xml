@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<Sounds>
+
+	<Sound id="1" type="0" loop="1" file="sounds/TrainingMusic.mp3"/>
+	
+</Sounds>

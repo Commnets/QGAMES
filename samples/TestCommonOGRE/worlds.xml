@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<Worlds>
+
+	<World id="1">
+		<Scenes>
+			<Scene id="11"> 	
+				<Attributes>
+					<Attribute id="AMBIENTLIGHT" value="127,127,127"/>
+					<Attribute id="LIGHT" value="MAINLIGHT 0,20,20"/>
+					<Attribute id="SKYDOME" value="Commnets/Clouds"/>
+				</Attributes>
+				<Maps>
+					<Map id="111" file="maps/Map.xml"/>
+				</Maps>
+			</Scene>
+		</Scenes>
+	</World>
+	
+</Worlds>

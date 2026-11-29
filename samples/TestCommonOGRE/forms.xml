@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<Forms>
+
+	<Form id="1" name="OGRE" file="ogrehead.mesh"/>
+	<Form id="2" name="NINJA" file="ninja.mesh"/>
+	<Form id="3" name="ROBOT" file="robot.mesh"/>
+	
+</Forms>

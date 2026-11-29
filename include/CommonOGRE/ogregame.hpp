@@ -31,6 +31,7 @@
 #include <OgreOverlaySystem.h>
 #include <OgreOverlay.h>
 #include <OgreCamera.h>
+#include <OgreComponents.h>
 #ifdef OGRE_BUILD_COMPONENT_RTSHADERSYSTEM
 #include <OgreMaterialManager.h>
 #include <RTShaderSystem/OgreRTShaderSystem.h>
@@ -58,8 +59,7 @@ class OGREGame : public QGAMES::GameImplementation
 		  _renderQueueListener (NULL)
 #ifdef OGRE_BUILD_COMPONENT_RTSHADERSYSTEM
 		  ,_shaderGenerator (NULL), 
-		  _materialMgrListener (NULL), 
-		  _RTShaderLibPath (__NULL_STRING__)
+		  _materialMgrListener (NULL)
 #endif
 							{ }
 	virtual ~OGREGame ();
@@ -330,8 +330,6 @@ class OGREGame : public QGAMES::GameImplementation
 	Ogre::RTShader::ShaderGenerator* _shaderGenerator;
 	/** Shadder generator material manager listener. */
 	Ogre::MaterialManager::Listener* _materialMgrListener;
-	/** Where the shadders are defined. */
-	Ogre::String _RTShaderLibPath;
 #endif // INCLUDE_RTSHADER_SYSTEM
 
 };

@@ -16,8 +16,8 @@ copy "..\exe\TestSDLD.exe" ".\TestSDL\"
 
 Echo Copy Test CommonOgre example
 Echo -------------------------------------------------
-copy "..\exe\TestCommonOGRE.exe" ".\TestCommonOGRE\Release"
-copy "..\exe\TestCommonOGRED.exe" ".\TestCommonOGRE\Debug"
+copy "..\exe\TestCommonOGRE.exe" ".\TestCommonOGRE\"
+copy "..\exe\TestCommonOGRED.exe" ".\TestCommonOGRE\"
 
 Echo Copy TestAdArcade
 Echo -------------------------------------------------
