@@ -49,4 +49,12 @@
       <Filter>Archivos de recursos</Filter>
     </ResourceCompile>
   </ItemGroup>
+  <ItemGroup>
+    <None Include="conf.xml">
+      <Filter>Archivos de recursos</Filter>
+    </None>
+    <None Include="Temp\README.txt">
+      <Filter>Archivos de recursos</Filter>
+    </None>
+  </ItemGroup>
 </Project>
